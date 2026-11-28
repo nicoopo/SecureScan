@@ -82,33 +82,34 @@ final class ReportController extends AbstractController
             throw $this->createAccessDeniedException();
         }
 
-        $findings = $scan->getFindings()->toArray();
-        usort($findings, function($a, $b) {
-            $order = ['critical' => 0, 'high' => 1, 'medium' => 2, 'low' => 3];
-            return ($order[$a->getSeverity()] ?? 99) <=> ($order[$b->getSeverity()] ?? 99);
-        });
-
         return $this->render('report/export.html.twig', [
             'scan'     => $scan,
-            'findings' => $findings,
+            'findings' => $this->sortedFindings($scan),
         ]);
     }
 
+    /** Accessible sans connexion (voir access_control) : même contenu que l'export HTML. */
     #[Route('/report/{token}/public', name: 'report_public')]
     public function public(string $token, ScanRepository $scanRepository): Response
     {
         $scan = $scanRepository->findOneBy(['shareToken' => $token]);
         if (!$scan) throw $this->createNotFoundException();
 
-        return $this->render('report/public.html.twig', ['scan' => $scan]);
+        return $this->render('report/export.html.twig', [
+            'scan'     => $scan,
+            'findings' => $this->sortedFindings($scan),
+            'public'   => true,
+        ]);
     }
 
+    /** Génère un nouveau lien ; l'ancien cesse de fonctionner. */
     #[Route('/report/{id}/share', name: 'report_share', methods: ['POST'])]
-    public function generateShareLink(Scan $scan, EntityManagerInterface $em): JsonResponse
+    public function generateShareLink(Scan $scan, Request $request, CsrfTokenManagerInterface $csrfTokenManager, EntityManagerInterface $em): JsonResponse
     {
         if ($scan->getProject()->getOwner() !== $this->getUser()) {
             throw $this->createAccessDeniedException();
         }
+        $this->assertValidCsrf($request, $csrfTokenManager, 'share_report');
 
         $scan->setShareToken(bin2hex(random_bytes(16)));
         $em->flush();
@@ -201,6 +202,17 @@ final class ReportController extends AbstractController
         $em->flush();
 
         return $this->json(['status' => $fix->getStatus()]);
+    }
+
+    private function sortedFindings(Scan $scan): array
+    {
+        $findings = $scan->getFindings()->toArray();
+        usort($findings, function($a, $b) {
+            $order = ['critical' => 0, 'high' => 1, 'medium' => 2, 'low' => 3];
+            return ($order[$a->getSeverity()] ?? 99) <=> ($order[$b->getSeverity()] ?? 99);
+        });
+
+        return $findings;
     }
 
     private function assertFixOwner(Fix $fix): void

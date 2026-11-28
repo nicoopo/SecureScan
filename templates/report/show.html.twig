@@ -25,6 +25,17 @@
                    class="border border-gray-300 hover:bg-gray-50 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium transition-colors">
                     Exporter HTML
                 </a>
+                <div data-controller="share-report" class="flex flex-col items-end gap-1"
+                     data-share-report-url-value="{{ path('report_share', {id: scan.id}) }}"
+                     data-share-report-csrf-token-value="{{ csrf_token('share_report') }}">
+                    <button type="button" data-share-report-target="button" data-action="click->share-report#share"
+                            title="Crée un lien public ; un nouveau lien désactive l'ancien"
+                            class="border border-gray-300 hover:bg-gray-50 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium transition-colors">
+                        Partager
+                    </button>
+                    <input type="text" readonly aria-label="Lien public du rapport" data-share-report-target="link"
+                           class="hidden w-72 border border-gray-300 rounded px-2 py-1 text-xs text-gray-600">
+                </div>
                 {% if scan.fixBranch %}
                     <div data-controller="git-push"
                          data-git-push-scan-id-value="{{ scan.id }}"
