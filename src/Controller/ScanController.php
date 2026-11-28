@@ -7,6 +7,7 @@ use App\Form\ProjectType;
 use App\Message\RunScanMessage;
 use App\Repository\ScanRepository;
 use App\Security\Voter\ProjectVoter;
+use App\Service\ProjectCloner;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -61,7 +62,7 @@ final class ScanController extends AbstractController
     }
 
     #[Route('/scan/{id}/rescan', name: 'app_scan_rescan', methods: ['POST'])]
-    public function rescan(Scan $scan, Request $request, EntityManagerInterface $em, MessageBusInterface $bus, ScanRepository $scans): Response
+    public function rescan(Scan $scan, Request $request, EntityManagerInterface $em, MessageBusInterface $bus, ScanRepository $scans, ProjectCloner $cloner): Response
     {
         $project = $scan->getProject();
         $this->denyAccessUnlessGranted(ProjectVoter::SCAN, $project);
@@ -73,8 +74,13 @@ final class ScanController extends AbstractController
         }
 
         // Dépôt Git : nouveau clone pour analyser le code à jour. ZIP : on garde le dossier extrait (corrections acceptées incluses).
-        // shortcut: l'ancien clone reste sur le disque (il porte peut-être une branche de fix non poussée), à nettoyer si var/projects grossit
         if ($project->getSource() === Project::SOURCE_GIT) {
+            // L'ancien clone n'est supprimé que s'il ne porte aucune branche de corrections : sinon il peut
+            // contenir des corrections acceptées mais pas encore poussées (#60)
+            $hasFixBranch = $project->getScans()->exists(static fn ($i, Scan $s) => $s->getFixBranch() !== null);
+            if (!$hasFixBranch) {
+                $cloner->remove($project->getLocalPath());
+            }
             $project->setLocalPath(null);
         }
 
