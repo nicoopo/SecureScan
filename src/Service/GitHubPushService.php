@@ -4,11 +4,14 @@ namespace App\Service;
 
 use App\Entity\Scan;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Process\Process;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
  * Pousse la branche de correction d'un scan vers GitHub et ouvre une pull
- * request. Nécessite un token (`GITHUB_TOKEN`) authentifié.
+ * request, avec le token GitHub du propriétaire du projet (saisi dans « Mon profil »,
+ * chiffré par GitTokenCipher). Jamais avec un token du serveur : sinon n'importe quel
+ * utilisateur pourrait créer des branches et des PR dans les dépôts de l'opérateur.
  *
  * Si le token n'a pas les droits d'écriture sur le dépôt scanné (cas d'un
  * dépôt public appartenant à quelqu'un d'autre), la branche est poussée sur
@@ -21,7 +24,7 @@ class GitHubPushService
     public function __construct(
         private readonly HttpClientInterface $httpClient,
         private readonly LoggerInterface $logger,
-        private readonly string $githubToken,
+        private readonly GitTokenCipher $tokenCipher,
     ) {}
 
     /** @return array{success: bool, message: string, prUrl: ?string} */
@@ -35,16 +38,23 @@ class GitHubPushService
             return ['success' => false, 'message' => 'Aucune branche de correction à pousser pour ce scan.', 'prUrl' => null];
         }
 
-        if ($this->githubToken === '') {
-            return ['success' => false, 'message' => "GITHUB_TOKEN n'est pas configuré côté serveur.", 'prUrl' => null];
+        $user  = $project->getOwner();
+        $token = $user?->hasGitToken() ? $this->tokenCipher->decrypt($user->getGitToken()) : null;
+        if ($token === null) {
+            return [
+                'success' => false,
+                'message' => "Ajoutez un token d'accès GitHub dans « Mon profil » pour pousser les corrections avec votre compte.",
+                'prUrl'   => null,
+            ];
         }
+        $username = $user->getGitUsername() ?: 'oauth2';
 
         [$owner, $repo] = $this->parseOwnerRepo($project->getRepositoryUrl());
         if (!$owner || !$repo) {
             return ['success' => false, 'message' => "Impossible de déterminer le dépôt GitHub depuis l'URL du projet.", 'prUrl' => null];
         }
 
-        $repoInfo = $this->getRepoInfo($owner, $repo);
+        $repoInfo = $this->getRepoInfo($owner, $repo, $token);
         if ($repoInfo === null) {
             return ['success' => false, 'message' => "Impossible d'accéder au dépôt GitHub {$owner}/{$repo}.", 'prUrl' => null];
         }
@@ -54,7 +64,7 @@ class GitHubPushService
         $viaFork   = false;
 
         if (!$repoInfo['canPush']) {
-            $fork = $this->ensureFork($owner, $repo);
+            $fork = $this->ensureFork($owner, $repo, $token);
             if ($fork === null) {
                 return [
                     'success' => false,
@@ -66,11 +76,11 @@ class GitHubPushService
             $viaFork = true;
         }
 
-        if (!$this->pushBranch($projectPath, $headOwner, $headRepo, $branch)) {
-            return ['success' => false, 'message' => 'Échec du push vers GitHub (vérifier les droits du token sur ce dépôt).', 'prUrl' => null];
+        if (!$this->pushBranch($projectPath, $headOwner, $headRepo, $branch, $username, $token)) {
+            return ['success' => false, 'message' => 'Échec du push vers GitHub (vérifier les droits de votre token sur ce dépôt).', 'prUrl' => null];
         }
 
-        $prUrl = $this->openPullRequest($owner, $repo, $headOwner, $branch, $repoInfo['defaultBranch'], $scan);
+        $prUrl = $this->openPullRequest($owner, $repo, $headOwner, $branch, $repoInfo['defaultBranch'], $scan, $token);
 
         $message = 'Branche poussée vers GitHub (pull request non créée, voir logs).';
         if ($prUrl && $viaFork) {
@@ -82,34 +92,37 @@ class GitHubPushService
         return ['success' => true, 'message' => $message, 'prUrl' => $prUrl];
     }
 
-    private function pushBranch(string $projectPath, string $owner, string $repo, string $branch): bool
+    private function pushBranch(string $projectPath, string $owner, string $repo, string $branch, string $username, string $token): bool
     {
-        $remote = "https://x-access-token:{$this->githubToken}@github.com/{$owner}/{$repo}.git";
+        $remote = "https://github.com/{$owner}/{$repo}.git";
 
-        $path      = escapeshellarg($projectPath);
-        $remoteArg = escapeshellarg($remote);
-        $branchArg = escapeshellarg($branch);
+        // Token passé par l'environnement, comme pour le clone : ni dans l'URL, ni dans les arguments du processus
+        $process = new Process(
+            ['git', '-c', 'safe.directory=*', 'push', '--', $remote, "{$branch}:{$branch}"],
+            $projectPath,
+            ProjectCloner::gitAuthEnvironment($remote, $username, $token) + ['GIT_TERMINAL_PROMPT' => '0'],
+        );
+        $process->setTimeout(120);
+        $process->run();
 
-        exec("cd {$path} && git -c safe.directory=* push {$remoteArg} {$branchArg}:{$branchArg} 2>&1", $output, $exitCode);
-
-        if ($exitCode !== 0) {
+        if (!$process->isSuccessful()) {
             $this->logger->error('[GitHubPushService] Échec du push de la branche {branch} vers {owner}/{repo}', [
                 'branch' => $branch,
                 'owner'  => $owner,
                 'repo'   => $repo,
-                'output' => implode("\n", $output),
+                'output' => str_replace($token, '***', $process->getErrorOutput() . $process->getOutput()),
             ]);
         }
 
-        return $exitCode === 0;
+        return $process->isSuccessful();
     }
 
     /** Crée (ou récupère, si déjà existant) un fork du dépôt sous le compte du token. */
-    private function ensureFork(string $owner, string $repo): ?array
+    private function ensureFork(string $owner, string $repo, string $token): ?array
     {
         try {
             $response = $this->httpClient->request('POST', "https://api.github.com/repos/{$owner}/{$repo}/forks", [
-                'auth_bearer' => $this->githubToken,
+                'auth_bearer' => $token,
                 'headers'     => ['Accept' => 'application/vnd.github+json', 'User-Agent' => 'SecureScan'],
             ]);
 
@@ -133,7 +146,7 @@ class GitHubPushService
 
             // La création d'un fork est asynchrone côté GitHub : on attend qu'il soit
             // accessible avant d'y pousser (fork déjà existant → réponse immédiate).
-            $this->waitUntilReady($forkOwner, $forkRepo);
+            $this->waitUntilReady($forkOwner, $forkRepo, $token);
 
             return [$forkOwner, $forkRepo];
         } catch (\Throwable $e) {
@@ -147,12 +160,12 @@ class GitHubPushService
         }
     }
 
-    private function waitUntilReady(string $owner, string $repo): void
+    private function waitUntilReady(string $owner, string $repo, string $token): void
     {
         for ($i = 0; $i < 10; $i++) {
             try {
                 $response = $this->httpClient->request('GET', "https://api.github.com/repos/{$owner}/{$repo}", [
-                    'auth_bearer' => $this->githubToken,
+                    'auth_bearer' => $token,
                     'headers'     => ['Accept' => 'application/vnd.github+json', 'User-Agent' => 'SecureScan'],
                 ]);
                 if ($response->getStatusCode() === 200) {
@@ -165,11 +178,11 @@ class GitHubPushService
         }
     }
 
-    private function openPullRequest(string $owner, string $repo, string $headOwner, string $branch, string $base, Scan $scan): ?string
+    private function openPullRequest(string $owner, string $repo, string $headOwner, string $branch, string $base, Scan $scan, string $token): ?string
     {
         try {
             $response = $this->httpClient->request('POST', "https://api.github.com/repos/{$owner}/{$repo}/pulls", [
-                'auth_bearer' => $this->githubToken,
+                'auth_bearer' => $token,
                 'headers'     => [
                     'Accept'     => 'application/vnd.github+json',
                     'User-Agent' => 'SecureScan',
@@ -190,7 +203,7 @@ class GitHubPushService
 
             // 422 "A pull request already exists for {headOwner}:{branch}" — pas une
             // erreur, un fix précédent sur le même scan/branche en a déjà ouvert une.
-            $existing = $this->findExistingPullRequest($owner, $repo, $headOwner, $branch);
+            $existing = $this->findExistingPullRequest($owner, $repo, $headOwner, $branch, $token);
             if ($existing !== null) {
                 return $existing;
             }
@@ -210,11 +223,11 @@ class GitHubPushService
         }
     }
 
-    private function findExistingPullRequest(string $owner, string $repo, string $headOwner, string $branch): ?string
+    private function findExistingPullRequest(string $owner, string $repo, string $headOwner, string $branch, string $token): ?string
     {
         try {
             $response = $this->httpClient->request('GET', "https://api.github.com/repos/{$owner}/{$repo}/pulls", [
-                'auth_bearer' => $this->githubToken,
+                'auth_bearer' => $token,
                 'headers'     => ['Accept' => 'application/vnd.github+json', 'User-Agent' => 'SecureScan'],
                 'query'       => ['head' => "{$headOwner}:{$branch}", 'state' => 'open'],
             ]);
@@ -228,11 +241,11 @@ class GitHubPushService
     }
 
     /** @return array{defaultBranch: string, canPush: bool}|null */
-    private function getRepoInfo(string $owner, string $repo): ?array
+    private function getRepoInfo(string $owner, string $repo, string $token): ?array
     {
         try {
             $response = $this->httpClient->request('GET', "https://api.github.com/repos/{$owner}/{$repo}", [
-                'auth_bearer' => $this->githubToken,
+                'auth_bearer' => $token,
                 'headers'     => ['Accept' => 'application/vnd.github+json', 'User-Agent' => 'SecureScan'],
             ]);
 
