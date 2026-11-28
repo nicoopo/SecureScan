@@ -48,6 +48,10 @@ jobs:
         # --no-scripts : les auto-scripts Symfony (cache:clear, assets:install...) sont inutiles ici.
         run: composer install --prefer-dist --no-progress --no-interaction --no-scripts
 
+      # Dependabot ignore extra.symfony.require : refuse un lock qui mélange deux mineures de Symfony
+      - name: Symfony version consistency
+        run: php .github/check-symfony-version.php
+
       # Échoue si une dépendance PHP ou JS (importmap) a une faille connue
       - name: Security audit
         run: |
