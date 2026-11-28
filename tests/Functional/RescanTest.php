@@ -68,6 +68,37 @@ final class RescanTest extends FunctionalTestCase
         self::assertCount(1, $this->scansOf($scanOfA->getProject()));
     }
 
+    public function testRescanIsRefusedWhileAnotherScanOfTheUserIsRunning(): void
+    {
+        $owner = $this->createUser('a@test.local');
+        $scan = $this->doneScan($owner);
+        $this->createScan($owner); // autre projet, scan encore en attente
+        $this->client->loginUser($owner);
+
+        $this->rescan($scan, $this->csrfToken($scan));
+
+        self::assertResponseRedirects('/scan');
+        self::assertCount(1, $this->scansOf($scan->getProject()));
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('[role="alert"]', 'déjà en cours');
+        self::assertCount(0, static::getContainer()->get('messenger.transport.async')->getSent());
+    }
+
+    public function testAScanStuckForMoreThanAnHourDoesNotBlock(): void
+    {
+        $owner = $this->createUser('a@test.local');
+        $scan = $this->doneScan($owner);
+        $stuck = $this->createScan($owner); // worker arrêté en plein scan : reste « pending » pour toujours
+        $this->em->createQuery('UPDATE App\Entity\Scan s SET s.startedAt = :old WHERE s.id = :id')
+            ->setParameters(['old' => new \DateTimeImmutable('-2 hours'), 'id' => $stuck->getId()])
+            ->execute();
+        $this->client->loginUser($owner);
+
+        $this->rescan($scan, $this->csrfToken($scan));
+
+        self::assertCount(2, $this->scansOf($scan->getProject()));
+    }
+
     public function testRescanButtonIsShownOnScanList(): void
     {
         $owner = $this->createUser('a@test.local');

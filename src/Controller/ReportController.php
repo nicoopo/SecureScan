@@ -125,6 +125,11 @@ final class ReportController extends AbstractController
         $this->assertFixOwner($fix);
         $this->assertValidCsrf($request, $csrfTokenManager);
 
+        // Sans ce contrôle, un double clic insère l'annotation et la commite deux fois
+        if (!$fix->isPending()) {
+            return $this->json(['status' => $fix->getStatus(), 'applied' => false, 'message' => 'Ce fix a déjà été traité.'], 409);
+        }
+
         $fix->accept();
         $em->flush();
 
@@ -169,6 +174,10 @@ final class ReportController extends AbstractController
 
         if (!$fix->isPending()) {
             return $this->json(['success' => false, 'message' => 'Ce fix a déjà été traité.'], 409);
+        }
+        // Un fix reste « en attente » après la génération : sans ce contrôle, chaque clic rappelle l'API payante
+        if ($fix->getType() === Fix::TYPE_AI) {
+            return $this->json(['success' => false, 'message' => 'Une correction IA a déjà été générée pour ce fix.'], 409);
         }
 
         $result = $mistralFix->generate($fix->getFinding());

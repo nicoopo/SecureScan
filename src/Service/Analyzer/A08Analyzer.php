@@ -105,7 +105,7 @@ class A08Analyzer
     {
         $findings = [];
 
-        foreach ($this->collectFiles($projectPath) as $filePath) {
+        foreach (ProjectFiles::in($projectPath, self::EXTENSIONS) as $filePath) {
             $ext      = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
             $relative = $this->relativePath($projectPath, $filePath);
             $lines    = file($filePath, FILE_IGNORE_NEW_LINES);
@@ -154,40 +154,6 @@ class A08Analyzer
         return $finding;
     }
 
-    /** Parcourt récursivement le répertoire et cède les fichiers analysables. */
-    private function collectFiles(string $dir): \Generator
-    {
-        if (!is_dir($dir)) {
-            return;
-        }
-
-        $iterator = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($dir, \RecursiveDirectoryIterator::SKIP_DOTS),
-            \RecursiveIteratorIterator::LEAVES_ONLY
-        );
-
-        foreach ($iterator as $file) {
-            /** @var \SplFileInfo $file */
-            if (!$file->isFile()) {
-                continue;
-            }
-
-            if (!in_array(strtolower($file->getExtension()), self::EXTENSIONS, true)) {
-                continue;
-            }
-
-            // Ignorer les dossiers tiers et le dépôt Git
-            $path = $file->getPathname();
-            if (str_contains($path, DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR)
-                || str_contains($path, DIRECTORY_SEPARATOR . 'node_modules' . DIRECTORY_SEPARATOR)
-                || str_contains($path, DIRECTORY_SEPARATOR . '.git' . DIRECTORY_SEPARATOR)
-            ) {
-                continue;
-            }
-
-            yield $path;
-        }
-    }
 
     private function relativePath(string $base, string $absolute): string
     {

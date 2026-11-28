@@ -48,7 +48,7 @@ class A03Analyzer
         $findings = [];
         $path = $projectPath . '/composer.json';
 
-        if (!file_exists($path)) return [];
+        if (!ProjectFiles::isInside($projectPath, $path)) return [];
 
         // Analyse statique des versions
         $data = json_decode(file_get_contents($path), true);
@@ -136,7 +136,7 @@ class A03Analyzer
     private function auditInIsolation(string $projectPath, array $copy, array $create, string $command): ?string
     {
         foreach ($copy as $file) {
-            if (!is_file($projectPath . '/' . $file)) {
+            if (!ProjectFiles::isInside($projectPath, $projectPath . '/' . $file)) {
                 return null;
             }
         }
@@ -165,7 +165,7 @@ class A03Analyzer
         $findings = [];
         $path = $projectPath . '/package.json';
 
-        if (!file_exists($path)) return [];
+        if (!ProjectFiles::isInside($projectPath, $path)) return [];
 
         // Analyse statique
         $data = json_decode(file_get_contents($path), true);
@@ -215,7 +215,7 @@ class A03Analyzer
         $findings = [];
         $path = $projectPath . '/requirements.txt';
 
-        if (!file_exists($path)) return [];
+        if (!ProjectFiles::isInside($projectPath, $path)) return [];
 
         $lines = file($path, FILE_IGNORE_NEW_LINES) ?: [];
         foreach ($lines as $index => $line) {
@@ -260,7 +260,7 @@ class A03Analyzer
         $findings = [];
         $modPath = $projectPath . '/go.mod';
 
-        if (!file_exists($modPath)) return [];
+        if (!ProjectFiles::isInside($projectPath, $modPath)) return [];
 
         if (!file_exists($projectPath . '/go.sum')) {
             $findings[] = $this->buildFinding(
@@ -300,7 +300,7 @@ class A03Analyzer
         $findings = [];
         $gemfilePath = $projectPath . '/Gemfile';
 
-        if (!file_exists($gemfilePath)) return [];
+        if (!ProjectFiles::isInside($projectPath, $gemfilePath)) return [];
 
         if (!file_exists($projectPath . '/Gemfile.lock')) {
             $findings[] = $this->buildFinding(
@@ -350,7 +350,7 @@ class A03Analyzer
         $findings = [];
         $pomPath = $projectPath . '/pom.xml';
 
-        if (!file_exists($pomPath)) return [];
+        if (!ProjectFiles::isInside($projectPath, $pomPath)) return [];
 
         $lines = file($pomPath, FILE_IGNORE_NEW_LINES) ?: [];
         foreach ($lines as $index => $line) {
