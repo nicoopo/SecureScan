@@ -59,9 +59,11 @@ jobs:
           php bin/console doctrine:migrations:migrate --no-interaction
           php bin/console doctrine:schema:validate
 
-      # Sans le CSS compilé, le layout lève une exception et les pages connectées renvoient 500
-      - name: Build Tailwind
-        run: php bin/console tailwind:build
+      # Sans assets JS vendor ni CSS compilé, le layout lève une exception et les pages renvoient 500
+      - name: Build assets
+        run: |
+          php bin/console importmap:install
+          php bin/console tailwind:build
 
       # Unitaires + fonctionnels ; les fonctionnels utilisent SQLite (voir phpunit.dist.xml)
       - name: Run PHPUnit
