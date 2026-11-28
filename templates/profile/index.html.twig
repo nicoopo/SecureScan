@@ -1,0 +1,62 @@
+{% extends 'layouts/layout.html.twig' %}
+{% block title %}Mon profil{% endblock %}
+{% block content %}
+    {% set field_class = 'w-full rounded-md border px-3 py-2 text-sm shadow focus:outline-none focus:ring-2 focus:ring-blue-900' %}
+
+    <div class="w-full max-w-2xl mx-auto px-6 py-12">
+        <div class="rounded-xl border bg-white shadow-card overflow-hidden">
+
+            <div class="px-6 pt-8 pb-4">
+                <h1 class="text-2xl font-bold text-gray-900">Mon profil</h1>
+                <p class="text-sm text-gray-600 mt-1">{{ app.user.email }}</p>
+            </div>
+
+            {% for message in app.flashes('success') %}
+                <p role="status" class="mx-6 mb-2 rounded-md bg-emerald-50 border border-emerald-200 px-3 py-2 text-sm text-emerald-800">{{ message }}</p>
+            {% endfor %}
+
+            <div class="px-6 py-5 border-t">
+                <h2 class="text-sm font-semibold text-gray-900">Accès aux dépôts privés</h2>
+                <p class="text-sm text-gray-600 mt-1">
+                    Un token d'accès personnel en lecture seule permet de scanner vos dépôts privés.
+                    Il n'est envoyé qu'à github.com et gitlab.com, il est chiffré en base et n'est jamais réaffiché.
+                    Un token expiré fait aussi échouer les scans de dépôts publics : supprimez-le ou remplacez-le.
+                </p>
+                <p class="text-sm mt-3" data-git-token-status>
+                    {% if app.user.hasGitToken %}
+                        <span class="font-medium text-emerald-700">Token enregistré.</span>
+                    {% else %}
+                        <span class="text-gray-500">Aucun token enregistré.</span>
+                    {% endif %}
+                </p>
+            </div>
+
+            {{ form_start(form, {'attr': {'class': 'flex flex-col'}}) }}
+                <div class="px-6 py-3">
+                    {{ form_label(form.gitUsername, null, {'label_attr': {'class': 'block text-sm font-medium mb-2 text-gray-700'}}) }}
+                    {{ form_widget(form.gitUsername, {'attr': {'class': field_class, 'placeholder': 'Facultatif (oauth2 par défaut)'}}) }}
+                    {{ form_errors(form.gitUsername) }}
+                </div>
+                <div class="px-6 py-3">
+                    {{ form_label(form.gitToken, null, {'label_attr': {'class': 'block text-sm font-medium mb-2 text-gray-700'}}) }}
+                    {{ form_widget(form.gitToken, {'attr': {'class': field_class, 'placeholder': app.user.hasGitToken ? 'Laisser vide pour garder le token actuel' : 'ghp_… ou glpat-…'}}) }}
+                    {{ form_errors(form.gitToken) }}
+                </div>
+                <div class="px-6 py-5">
+                    <button type="submit" class="w-full bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors">
+                        Enregistrer
+                    </button>
+                </div>
+            {{ form_end(form) }}
+
+            {% if app.user.hasGitToken %}
+                <form method="post" action="{{ path('app_profile_git_token_delete') }}" class="px-6 pb-6">
+                    <input type="hidden" name="_token" value="{{ csrf_token('delete_git_token') }}">
+                    <button type="submit" class="w-full border border-gray-300 hover:bg-gray-50 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium transition-colors">
+                        Supprimer le token
+                    </button>
+                </form>
+            {% endif %}
+        </div>
+    </div>
+{% endblock %}

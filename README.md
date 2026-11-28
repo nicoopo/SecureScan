@@ -90,6 +90,11 @@ que les variables correspondantes ne sont pas renseignées dans `.env.local` :
 |---|---|---|
 | `MISTRAL_API_KEY` | `MistralFixService` (bouton "✨ Générer avec l'IA") | Aucun appel API, le bouton échoue silencieusement |
 | `GITHUB_TOKEN` | `GitHubPushService` (bouton "Pousser vers GitHub") | Aucun appel API, le bouton échoue silencieusement |
+| `GIT_TOKEN_KEY` | `GitTokenCipher` (token Git du profil, pour les dépôts privés) | Le profil refuse d'enregistrer un token, avec un message |
+
+Pour `GIT_TOKEN_KEY` : générer une valeur avec `php -r "echo bin2hex(random_bytes(32));"`. La
+changer rend illisibles les tokens déjà enregistrés : les utilisateurs devront les ressaisir. Le
+token d'un utilisateur n'est envoyé qu'à `github.com` et `gitlab.com`.
 
 Pour `GITHUB_TOKEN` : utiliser un **classic token** (scope `repo` ou `public_repo`), pas un
 token fine-grained — l'API GitHub refuse la création de fork via un token fine-grained quels

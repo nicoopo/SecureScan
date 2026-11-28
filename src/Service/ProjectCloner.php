@@ -5,6 +5,9 @@ use App\Entity\Project;
 use Symfony\Component\Process\Process;
 
 class ProjectCloner{
+    /** shortcut: GitLab auto-hébergé non pris en charge, rendre la liste configurable si besoin */
+    public const TOKEN_HOSTS = ['github.com', 'gitlab.com'];
+
     private string $workDir;
 
     /** Plafonds contre les « zip bombs » (archive minuscule qui occupe des Go une fois extraite). */
@@ -12,6 +15,7 @@ class ProjectCloner{
         string $workDir = '/var/www/html/var/projects',
         private readonly int $maxZipEntries = 20_000,
         private readonly int $maxZipUncompressedBytes = 500 * 1024 * 1024,
+        private readonly ?GitTokenCipher $tokenCipher = null,
     ){
         $this->workDir = $workDir;
     }
@@ -21,16 +25,25 @@ class ProjectCloner{
         @mkdir($dest, 0755, true);
 
         if ($project->getSource() === Project::SOURCE_GIT) {
+            $url   = (string) $project->getRepositoryUrl();
+            $owner = $project->getOwner();
+            $token = $owner?->hasGitToken() ? $this->tokenCipher?->decrypt($owner->getGitToken()) : null;
+            $env   = $token !== null ? self::gitAuthEnvironment($url, $owner->getGitUsername() ?: 'oauth2', $token) : [];
+
             // Seul https est autorisé (pas de file://, chemin local, ssh, ext::) ; « -- » empêche une URL commençant par « - » d'être lue comme une option.
             $process = new Process([
                 'git', '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always',
-                'clone', '--depth=1', '--', (string) $project->getRepositoryUrl(), $dest,
-            ]);
+                'clone', '--depth=1', '--', $url, $dest,
+            ], null, $env + ['GIT_TERMINAL_PROMPT' => '0']);
             $process->setTimeout(300);
             $process->run();
 
             if (!$process->isSuccessful()) {
-                throw new \RuntimeException('Échec du clonage Git : ' . $process->getErrorOutput() . $process->getOutput());
+                $output = $process->getErrorOutput() . $process->getOutput();
+                if ($token !== null) {
+                    $output = str_replace([$token, base64_encode(($owner->getGitUsername() ?: 'oauth2') . ':' . $token)], '***', $output);
+                }
+                throw new \RuntimeException('Échec du clonage Git : ' . $output);
             }
         } else {
             $zipPath = $project->getZipPath();
@@ -51,6 +64,31 @@ class ProjectCloner{
         }
 
         return $dest;
+    }
+
+    /**
+     * Configuration Git passée par l'environnement (GIT_CONFIG_*, Git >= 2.31) : le token n'apparaît
+     * ni dans les arguments du processus, ni dans l'URL, ni dans .git/config. L'en-tête n'est envoyé
+     * qu'à l'hôte du dépôt. Nom d'utilisateur « oauth2 » par défaut : accepté par GitHub et GitLab.
+     *
+     * Vide si l'hôte n'est pas dans TOKEN_HOSTS : une URL piégée ne doit pas recevoir le token.
+     *
+     * @return array<string, string>
+     */
+    public static function gitAuthEnvironment(string $repositoryUrl, string $username, string $token): array
+    {
+        $parts = parse_url($repositoryUrl);
+        $host = strtolower($parts['host'] ?? '');
+        if (!in_array($host, self::TOKEN_HOSTS, true) || isset($parts['port'])) {
+            return [];
+        }
+        $origin = 'https://' . $host . '/';
+
+        return [
+            'GIT_CONFIG_COUNT'   => '1',
+            'GIT_CONFIG_KEY_0'   => 'http.' . $origin . '.extraHeader',
+            'GIT_CONFIG_VALUE_0' => 'Authorization: Basic ' . base64_encode($username . ':' . $token),
+        ];
     }
 
     /** Refuse l'archive avant extraction : trop de fichiers, trop volumineuse décompressée, ou chemin qui sort du dossier. */

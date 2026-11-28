@@ -3,7 +3,10 @@
 namespace App\Tests\Service;
 
 use App\Entity\Project;
+use App\Entity\User;
+use App\Service\GitTokenCipher;
 use App\Service\ProjectCloner;
+use Symfony\Component\Process\Process;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -107,6 +110,55 @@ class ProjectClonerTest extends TestCase
             'option git injectée' => ['--upload-pack=touch /tmp/pwned'],
             'ext::'              => ['ext::sh -c touch% /tmp/pwned'],
         ];
+    }
+
+    public function testGitReadsAuthHeaderFromEnvironmentForRepositoryHostOnly(): void
+    {
+        $env = ProjectCloner::gitAuthEnvironment('https://github.com/owner/private.git', 'oauth2', 'ghp_secret123');
+        $expected = 'Authorization: Basic ' . base64_encode('oauth2:ghp_secret123');
+
+        $this->assertSame($expected, $this->gitUrlMatch('https://github.com/owner/private.git', $env));
+        $this->assertSame('', $this->gitUrlMatch('https://autre-hote.example/owner/repo.git', $env));
+    }
+
+    public function testTokenIsOnlySentToKnownHosts(): void
+    {
+        $this->assertNotEmpty(ProjectCloner::gitAuthEnvironment('https://GitLab.com/owner/repo.git', 'oauth2', 't'));
+        $this->assertSame([], ProjectCloner::gitAuthEnvironment('https://site-malveillant.example/repo.git', 'oauth2', 't'));
+        $this->assertSame([], ProjectCloner::gitAuthEnvironment('https://github.com.site-malveillant.example/repo.git', 'oauth2', 't'));
+        $this->assertSame([], ProjectCloner::gitAuthEnvironment('https://github.com:8443/owner/repo.git', 'oauth2', 't'));
+    }
+
+    public function testTokenNeverAppearsInCloneError(): void
+    {
+        $cipher = new GitTokenCipher('une-cle');
+        $owner = (new User())->setGitUsername('moi')->setGitToken($cipher->encrypt('ghp_secret123'));
+        $project = (new Project())->setSource(Project::SOURCE_GIT)->setRepositoryUrl('https://github.com/owner/private.git')->setOwner($owner);
+        $workDir = sys_get_temp_dir() . '/securescan_test_' . bin2hex(random_bytes(8));
+        // Proxy sur un port fermé : l'en-tête est préparé pour github.com, mais l'échec est immédiat, sans réseau
+        $previousProxy = getenv('HTTPS_PROXY');
+        putenv('HTTPS_PROXY=http://127.0.0.1:1');
+
+        try {
+            (new ProjectCloner($workDir, tokenCipher: $cipher))->clone($project);
+            $this->fail('Le clone aurait dû échouer.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringStartsWith('Échec du clonage Git', $e->getMessage());
+            $this->assertStringNotContainsString('ghp_secret123', $e->getMessage());
+            $this->assertStringNotContainsString(base64_encode('moi:ghp_secret123'), $e->getMessage());
+        } finally {
+            putenv($previousProxy === false ? 'HTTPS_PROXY' : 'HTTPS_PROXY=' . $previousProxy);
+            $this->removeDir($workDir);
+        }
+    }
+
+    /** Valeur de http.extraHeader que Git appliquerait à cette URL avec cet environnement. */
+    private function gitUrlMatch(string $url, array $env): string
+    {
+        $process = new Process(['git', 'config', '--get-urlmatch', 'http.extraheader', $url], sys_get_temp_dir(), $env);
+        $process->run();
+
+        return trim($process->getOutput());
     }
 
     public function testExtractsValidZip(): void
