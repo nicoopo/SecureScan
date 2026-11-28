@@ -113,10 +113,18 @@ export default class extends Controller {
             headers: { 'X-CSRF-Token': this.csrfTokenValue },
         })
             .then((response) => {
+                // 409 : fix déjà traité (double clic, autre onglet) ; le serveur explique pourquoi
+                if (response.status === 409) {
+                    return response.json().then((data) => {
+                        this.showToast('warning', data.message);
+                        return null;
+                    });
+                }
                 if (!response.ok) throw new Error('Échec de la requête');
                 return response.json();
             })
             .then((data) => {
+                if (!data) return;
                 button.dataset.fixStatus = data.status;
                 button.textContent = data.status === 'accepted' ? 'Appliqué' : 'Rejeté';
                 this.close();
