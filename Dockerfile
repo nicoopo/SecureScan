@@ -73,7 +73,7 @@ COPY . .
 RUN php bin/console importmap:install --no-interaction || true
 
 # Permissions
-RUN mkdir -p var/cache var/log var/uploads \
+RUN mkdir -p var/cache var/log var/uploads var/projects \
     && chown -R www-data:www-data var \
     && chmod -R 775 var
 

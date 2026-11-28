@@ -2,6 +2,7 @@
 namespace App\Service;
 
 use App\Entity\Project;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
 
 class ProjectCloner{
@@ -22,7 +23,8 @@ class ProjectCloner{
 
     public function clone(Project $project): string{
         $dest = $this->workDir . '/' . uniqid('project_', true);
-        @mkdir($dest, 0755, true);
+        // Lève une exception explicite (droits, disque plein) au lieu de laisser git échouer plus loin (#54)
+        (new Filesystem())->mkdir($dest, 0755);
 
         if ($project->getSource() === Project::SOURCE_GIT) {
             $url   = (string) $project->getRepositoryUrl();
