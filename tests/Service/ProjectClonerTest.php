@@ -161,6 +161,20 @@ class ProjectClonerTest extends TestCase
         return trim($process->getOutput());
     }
 
+    public function testUnwritableWorkDirFailsWithClearError(): void
+    {
+        // Un fichier à la place du dossier parent : mkdir échoue même en root
+        $blocker = tempnam(sys_get_temp_dir(), 'securescan_blocker');
+        $project = (new Project())->setSource(Project::SOURCE_GIT)->setRepositoryUrl('https://github.com/owner/repo.git');
+
+        try {
+            $this->expectExceptionMessage('Failed to create');
+            (new ProjectCloner($blocker . '/projects'))->clone($project);
+        } finally {
+            unlink($blocker);
+        }
+    }
+
     public function testExtractsValidZip(): void
     {
         $dest = $this->cloneZip(['composer.json' => '{}', 'src/index.php' => '<?php']);

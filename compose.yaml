@@ -18,6 +18,8 @@ services:
       - vendor_data:/var/www/html/vendor
       - cache_data:/var/www/html/var/cache
       - uploads_data:/var/www/html/var/uploads
+      # Volume nommé : le worker (www-data) doit pouvoir y cloner, ce que le bind mount ne garantit pas sur Linux (#54)
+      - projects_data:/var/www/html/var/projects
     depends_on:
       database:
         condition: service_healthy
@@ -58,6 +60,8 @@ services:
       - .:/var/www/html
       - vendor_data:/var/www/html/vendor
       - uploads_data:/var/www/html/var/uploads
+      # Volume nommé : le worker (www-data) doit pouvoir y cloner, ce que le bind mount ne garantit pas sur Linux (#54)
+      - projects_data:/var/www/html/var/projects
     depends_on:
       database:
         condition: service_healthy
@@ -87,6 +91,7 @@ services:
 volumes:
   vendor_data:
   uploads_data:
+  projects_data:
   cache_data:
   database_data:
 
