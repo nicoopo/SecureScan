@@ -10,6 +10,19 @@ jobs:
   phpunit:
     runs-on: ubuntu-latest
 
+    # Base MySQL migrée, pour vérifier que les migrations suivent le mapping Doctrine
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: app
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -proot" --health-interval=5s --health-timeout=5s --health-retries=20
+
+    env:
+      DATABASE_URL: mysql://root:root@127.0.0.1:3306/app?serverVersion=8.0.32&charset=utf8mb4
+
     steps:
       - uses: actions/checkout@v4
 
@@ -17,7 +30,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: zip, intl, mbstring, xml, pdo, pdo_mysql, ctype, iconv
+          extensions: zip, intl, mbstring, xml, pdo, pdo_mysql, pdo_sqlite, ctype, iconv
           coverage: none
 
       - name: Get composer cache directory
@@ -32,10 +45,20 @@ jobs:
           restore-keys: ${{ runner.os }}-composer-
 
       - name: Install dependencies
-        # --no-scripts : les auto-scripts Symfony (cache:clear, assets:install...)
-        # tentent de se connecter à la base configurée dans .env, absente en CI.
-        # Inutile ici : les tests sont des tests unitaires purs, sans kernel Symfony.
+        # --no-scripts : les auto-scripts Symfony (cache:clear, assets:install...) sont inutiles ici.
         run: composer install --prefer-dist --no-progress --no-interaction --no-scripts
 
+      - name: Lint Twig
+        run: php bin/console lint:twig templates
+
+      - name: Lint container
+        run: php bin/console lint:container
+
+      - name: Validate Doctrine schema
+        run: |
+          php bin/console doctrine:migrations:migrate --no-interaction
+          php bin/console doctrine:schema:validate
+
+      # Unitaires + fonctionnels ; les fonctionnels utilisent SQLite (voir phpunit.dist.xml)
       - name: Run PHPUnit
         run: vendor/bin/phpunit
