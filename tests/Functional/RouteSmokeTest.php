@@ -30,6 +30,22 @@ final class RouteSmokeTest extends FunctionalTestCase
         self::assertResponseIsSuccessful();
     }
 
+    public function testUnknownHostHeaderIsRejected(): void
+    {
+        // Sans trusted_hosts, cet hôte servirait aux liens des emails (inscription, mot de passe oublié)
+        $this->client->request('GET', 'http://site-malveillant.example/register');
+
+        self::assertResponseStatusCodeSame(400);
+    }
+
+    public function testLocalhostWithPortIsAccepted(): void
+    {
+        // nginx transmet « localhost:8080 » : le port est ignoré par trusted_hosts
+        $this->client->request('GET', 'http://localhost:8080/login');
+
+        self::assertResponseIsSuccessful();
+    }
+
     #[DataProvider('protectedRoutes')]
     public function testProtectedRouteRedirectsToLogin(string $url): void
     {
