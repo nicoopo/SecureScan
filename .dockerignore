@@ -1,0 +1,15 @@
+# Contexte de build Docker : sans ce fichier, `COPY . .` embarquait dans l'image tout var/
+# (clones et ZIP des utilisateurs, base SQLite de test, logs : plus de 650 Mo), .git et .env.local.
+.git/
+.env.local
+.env.*.local
+var/
+vendor/
+node_modules/
+public/assets/
+public/reports/
+.idea/
+.vscode/
+.claude/
+.playwright-mcp/
+.phpunit.cache/
