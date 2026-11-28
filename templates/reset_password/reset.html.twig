@@ -1,0 +1,23 @@
+{% extends 'layouts/authLayout.html.twig' %}
+{% block title %}Nouveau mot de passe{% endblock %}
+{% block auth_content %}
+{% set field_class = 'mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-red-500 focus:border-red-500' %}
+<div class="bg-white border border-gray-200 rounded-lg shadow p-6">
+    <h2 class="text-lg font-semibold mb-4">Choisissez un nouveau mot de passe</h2>
+    {{ form_start(resetForm) }}
+        <div class="space-y-4">
+            {{ form_errors(resetForm.plainPassword) }}
+            <div>
+                {{ form_label(resetForm.plainPassword.first, null, {'label_attr': {'class': 'block text-sm font-medium text-gray-700'}}) }}
+                {{ form_widget(resetForm.plainPassword.first, {'attr': {'class': field_class}}) }}
+                {{ form_errors(resetForm.plainPassword.first) }}
+            </div>
+            <div>
+                {{ form_label(resetForm.plainPassword.second, null, {'label_attr': {'class': 'block text-sm font-medium text-gray-700'}}) }}
+                {{ form_widget(resetForm.plainPassword.second, {'attr': {'class': field_class}}) }}
+            </div>
+            <button type="submit" class="w-full bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-medium">Changer le mot de passe</button>
+        </div>
+    {{ form_end(resetForm) }}
+</div>
+{% endblock %}

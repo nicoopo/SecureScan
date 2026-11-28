@@ -13,7 +13,7 @@ use SymfonyCasts\Bundle\VerifyEmail\VerifyEmailHelperInterface;
 final class EmailVerifier
 {
     // shortcut: expéditeur en dur, à passer en variable d'environnement au premier déploiement réel
-    private const FROM = 'no-reply@securescan.fr';
+    public const FROM = 'no-reply@securescan.fr';
 
     public function __construct(
         private readonly VerifyEmailHelperInterface $helper,
