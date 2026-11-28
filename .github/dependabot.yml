@@ -9,6 +9,13 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      # Symfony : correctifs seulement (8.1.x). Dependabot ignore extra.symfony.require et proposait
+      # 8.2 pour quelques composants, en mélangeant deux versions mineures (#120). Le passage à une
+      # nouvelle mineure se fait d'un bloc, à la main. Contrepartie : les mineures de Symfony UX
+      # (symfony/ux-*) sont aussi ignorées ; les failles restent signalées par composer audit en CI.
+      - dependency-name: "symfony/*"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
     groups:
       # Une seule PR pour les composants Symfony, qui sortent ensemble
       symfony:
