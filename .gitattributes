@@ -1,0 +1,2 @@
+# Les scripts shell tournent dans les conteneurs Linux et en CI : jamais de CRLF (Windows)
+*.sh text eol=lf
