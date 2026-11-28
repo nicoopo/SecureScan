@@ -37,6 +37,15 @@ class ProjectType extends AbstractType
                 'label' => 'Archive ZIP',
                 'mapped' => false,
                 'required' => false,
+                'constraints' => [
+                    // Type vérifié sur le contenu (fileinfo), pas sur l'extension ; 50M = upload_max_filesize de docker/php/php.ini
+                    new File(
+                        maxSize: '50M',
+                        mimeTypes: ['application/zip'],
+                        mimeTypesMessage: 'Le fichier doit être une archive ZIP.',
+                        maxSizeMessage: 'L\'archive ne doit pas dépasser {{ limit }} {{ suffix }}.',
+                    ),
+                ],
             ])
         ;
     }
