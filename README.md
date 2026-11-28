@@ -41,7 +41,8 @@ Le principe, de bout en bout :
   générer un nouveau désactive l'ancien.
 - **Upload ZIP contrôlé** : 50 Mo maximum, type vérifié sur le contenu, et refus avant extraction
   des archives de plus de 20 000 fichiers, de plus de 500 Mo décompressées ou contenant des chemins
-  qui sortent du dossier (`..`, chemin absolu).
+  qui sortent du dossier (`..`, chemin absolu) ou un dossier `.git` (sa configuration ferait
+  exécuter des commandes quand SecureScan lance `git` sur le code extrait).
 
 ### Comptes
 
