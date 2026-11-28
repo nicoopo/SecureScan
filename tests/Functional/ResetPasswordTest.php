@@ -36,16 +36,25 @@ final class ResetPasswordTest extends FunctionalTestCase
         self::assertResponseRedirects('/forgot-password');
     }
 
-    public function testForgedHostHeaderDoesNotChangeTheLink(): void
+    public function testLinkUsesDefaultUriNotTheRequestHost(): void
     {
         $this->createUser('jean@test.local');
 
-        $this->client->request('GET', 'http://site-malveillant.example/forgot-password');
+        // 127.0.0.1 est accepté par trusted_hosts (#114) mais diffère de DEFAULT_URI : seconde protection
+        $this->client->request('GET', 'http://127.0.0.1/forgot-password');
         $this->client->submitForm('Envoyer le lien', ['reset_password_request_form[email]' => 'jean@test.local']);
 
         $link = $this->linkFromLastEmail();
         self::assertStringStartsWith(rtrim($_ENV['DEFAULT_URI'] ?? $_SERVER['DEFAULT_URI'], '/') . '/reset-password/', $link);
-        self::assertStringNotContainsString('site-malveillant', $link);
+        self::assertStringNotContainsString('127.0.0.1', $link);
+    }
+
+    public function testForgedHostHeaderIsRejected(): void
+    {
+        $this->client->request('POST', 'http://site-malveillant.example/forgot-password', ['reset_password_request_form' => ['email' => 'jean@test.local']]);
+
+        self::assertResponseStatusCodeSame(400);
+        self::assertQueuedEmailCount(0);
     }
 
     public function testResponseIsTheSameWhetherTheAccountExistsOrNot(): void
