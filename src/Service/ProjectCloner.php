@@ -7,7 +7,12 @@ use Symfony\Component\Process\Process;
 class ProjectCloner{
     private string $workDir;
 
-    public function __construct(string $workDir = '/var/www/html/var/projects'){
+    /** Plafonds contre les « zip bombs » (archive minuscule qui occupe des Go une fois extraite). */
+    public function __construct(
+        string $workDir = '/var/www/html/var/projects',
+        private readonly int $maxZipEntries = 20_000,
+        private readonly int $maxZipUncompressedBytes = 500 * 1024 * 1024,
+    ){
         $this->workDir = $workDir;
     }
 
@@ -37,11 +42,43 @@ class ProjectCloner{
             if ($zip->open($zipPath) !== true) {
                 throw new \RuntimeException('Impossible d\'ouvrir l\'archive ZIP.');
             }
-            $zip->extractTo($dest);
-            $zip->close();
+            try {
+                $this->assertSafeZip($zip);
+                $zip->extractTo($dest);
+            } finally {
+                $zip->close();
+            }
         }
 
         return $dest;
+    }
+
+    /** Refuse l'archive avant extraction : trop de fichiers, trop volumineuse décompressée, ou chemin qui sort du dossier. */
+    private function assertSafeZip(\ZipArchive $zip): void
+    {
+        if ($zip->numFiles > $this->maxZipEntries) {
+            throw new \RuntimeException(sprintf('Archive ZIP refusée : %d fichiers (maximum %d).', $zip->numFiles, $this->maxZipEntries));
+        }
+
+        $total = 0;
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $entry = $zip->statIndex($i);
+            if ($entry === false) {
+                throw new \RuntimeException('Archive ZIP illisible.');
+            }
+
+            $name = $entry['name'];
+            $isAbsolute = str_starts_with($name, '/') || str_starts_with($name, '\\') || preg_match('/^[A-Za-z]:/', $name);
+            if ($isAbsolute || in_array('..', preg_split('#[/\\\\]#', $name), true)) {
+                throw new \RuntimeException('Archive ZIP refusée : chemin interdit « ' . $name . ' ».');
+            }
+
+            // Taille déclarée dans l'archive ; libzip vérifie à l'extraction qu'elle correspond au contenu réel
+            $total += $entry['size'];
+            if ($total > $this->maxZipUncompressedBytes) {
+                throw new \RuntimeException(sprintf('Archive ZIP refusée : plus de %d Mo une fois décompressée.', intdiv($this->maxZipUncompressedBytes, 1024 * 1024)));
+            }
+        }
     }
 
     /** Détecte le langage principal d'un projet cloné à partir de ses fichiers de manifeste racine. */

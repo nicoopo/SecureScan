@@ -14,6 +14,9 @@ class ProjectClonerTest extends TestCase
     /** @var string[] */
     private array $tempDirs = [];
 
+    /** @var string[] dossiers des tests ZIP (sous-dossiers possibles) */
+    private array $zipDirs = [];
+
     protected function setUp(): void
     {
         $this->cloner = new ProjectCloner();
@@ -28,6 +31,11 @@ class ProjectClonerTest extends TestCase
             rmdir($dir);
         }
         $this->tempDirs = [];
+
+        foreach ($this->zipDirs as $dir) {
+            $this->removeDir($dir);
+        }
+        $this->zipDirs = [];
     }
 
     #[DataProvider('markerFileProvider')]
@@ -99,6 +107,67 @@ class ProjectClonerTest extends TestCase
             'option git injectée' => ['--upload-pack=touch /tmp/pwned'],
             'ext::'              => ['ext::sh -c touch% /tmp/pwned'],
         ];
+    }
+
+    public function testExtractsValidZip(): void
+    {
+        $dest = $this->cloneZip(['composer.json' => '{}', 'src/index.php' => '<?php']);
+
+        $this->assertFileExists($dest . '/src/index.php');
+    }
+
+    #[DataProvider('unsafeZipEntryProvider')]
+    public function testRefusesZipEntryEscapingDestination(string $entryName): void
+    {
+        $this->expectExceptionMessage('chemin interdit');
+
+        $this->cloneZip(['ok.php' => '<?php', $entryName => 'pwned']);
+    }
+
+    public static function unsafeZipEntryProvider(): array
+    {
+        return [
+            'remontée ../'         => ['../evil.php'],
+            'remontée au milieu'   => ['src/../../evil.php'],
+            'antislash Windows'    => ['src\\..\\..\\evil.php'],
+            'chemin absolu'        => ['/tmp/evil.php'],
+            'lecteur Windows'      => ['C:/evil.php'],
+        ];
+    }
+
+    public function testRefusesZipWithTooManyEntries(): void
+    {
+        $this->expectExceptionMessage('3 fichiers (maximum 2)');
+
+        $this->cloneZip(['a' => '1', 'b' => '2', 'c' => '3'], maxEntries: 2);
+    }
+
+    public function testRefusesZipTooLargeOnceUncompressed(): void
+    {
+        $this->expectExceptionMessage('une fois décompressée');
+
+        // 2 Mo de zéros : quelques Ko compressés, comme une petite « zip bomb »
+        $this->cloneZip(['zeros.bin' => str_repeat("\0", 2 * 1024 * 1024)], maxBytes: 1024 * 1024);
+    }
+
+    /** @param array<string, string> $entries */
+    private function cloneZip(array $entries, int $maxEntries = 20_000, int $maxBytes = 500 * 1024 * 1024): string
+    {
+        $base = sys_get_temp_dir() . '/securescan_zip_' . bin2hex(random_bytes(8));
+        mkdir($base, 0777, true);
+        $this->zipDirs[] = $base;
+
+        $zipPath = $base . '/upload.zip';
+        $zip = new \ZipArchive();
+        $zip->open($zipPath, \ZipArchive::CREATE);
+        foreach ($entries as $name => $content) {
+            $zip->addFromString($name, $content);
+        }
+        $zip->close();
+
+        $project = (new Project())->setSource(Project::SOURCE_ZIP)->setZipPath($zipPath);
+
+        return (new ProjectCloner($base . '/work', $maxEntries, $maxBytes))->clone($project);
     }
 
     private function removeDir(string $dir): void
