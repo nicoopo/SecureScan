@@ -1,3 +1,6 @@
+{% for message in app.flashes('scan_refused') %}
+    <p role="alert" class="w-full bg-amber-50 border-b border-amber-200 px-6 py-2 text-sm text-amber-900 text-center">{{ message }}</p>
+{% endfor %}
 {% for message in app.flashes('verify_email') %}
     <p role="status" class="w-full bg-emerald-50 border-b border-emerald-200 px-6 py-2 text-sm text-emerald-800 text-center">{{ message }}</p>
 {% endfor %}
