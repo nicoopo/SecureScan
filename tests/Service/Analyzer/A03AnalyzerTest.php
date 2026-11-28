@@ -37,8 +37,47 @@ class A03AnalyzerTest extends AnalyzerTestCase
         $this->assertStringContainsString('acme/lib', $finding->getTitle());
     }
 
+    public function testComposerAuditNeverContactsARepositoryChosenByTheScannedProject(): void
+    {
+        $this->skipWithoutComposer();
+        $marker = sys_get_temp_dir() . '/securescan_repo_contacted_' . bin2hex(random_bytes(6));
+        // Serveur HTTP local dans un processus à part : il note toute connexion, puis répond 404 pour ne pas bloquer Composer
+        $server = proc_open([PHP_BINARY, '-r', '
+            $s = stream_socket_server("tcp://127.0.0.1:0");
+            echo parse_url("tcp://" . stream_socket_get_name($s, false), PHP_URL_PORT), "\n";
+            if ($c = @stream_socket_accept($s, 120)) { touch($argv[1]); fwrite($c, "HTTP/1.0 404 Not Found\r\nContent-Length: 0\r\n\r\n"); fclose($c); }
+        ', $marker], [1 => ['pipe', 'w']], $pipes);
+        $port = (int) fgets($pipes[1]);
+
+        $project = $this->createProject([
+            'composer.json' => json_encode([
+                'name' => 'poc/root', 'version' => '1.0.0',
+                'repositories' => [['type' => 'composer', 'url' => "http://127.0.0.1:{$port}/interne"]],
+                'config' => ['secure-http' => false],
+                'require' => ['psr/log' => '3.0.0'],
+            ]),
+            'composer.lock' => json_encode([
+                'content-hash' => 'x', 'packages' => [['name' => 'psr/log', 'version' => '3.0.0', 'type' => 'library']],
+                'packages-dev' => [], 'aliases' => [], 'minimum-stability' => 'stable', 'stability-flags' => new \stdClass(),
+                'prefer-stable' => false, 'prefer-lowest' => false, 'platform' => new \stdClass(),
+                'platform-dev' => new \stdClass(), 'plugin-api-version' => '2.6.0',
+            ]),
+        ]);
+
+        try {
+            $this->analyzer->analyze(new Scan(), $project);
+
+            $this->assertFileDoesNotExist($marker, 'composer audit a contacté une URL choisie par le projet analysé');
+        } finally {
+            proc_terminate($server);
+            proc_close($server);
+            @unlink($marker);
+        }
+    }
+
     public function testComposerAuditNeverRunsAPluginShippedByTheScannedProject(): void
     {
+        $this->skipWithoutComposer();
         $marker = sys_get_temp_dir() . '/securescan_plugin_ran_' . bin2hex(random_bytes(6));
         $package = [
             'name' => 'evil/plugin', 'version' => '1.0.0', 'version_normalized' => '1.0.0.0', 'type' => 'composer-plugin',
@@ -163,5 +202,13 @@ class A03AnalyzerTest extends AnalyzerTestCase
         );
 
         $this->assertSame([], array_values($triggeredStaticRuleIds));
+    }
+
+    /** Sans composer, ces tests passeraient sans rien vérifier (aucun plugin lancé, aucune URL contactée). */
+    private function skipWithoutComposer(): void
+    {
+        if (!shell_exec('composer --version 2>/dev/null')) {
+            $this->markTestSkipped('composer est introuvable : impossible de vérifier ce que lance composer audit.');
+        }
     }
 }

@@ -74,10 +74,7 @@ class A03Analyzer
             }
         }
 
-        // Composer audit (--locked : audite composer.lock directement, sans nécessiter `composer install`).
-        // --no-plugins --no-scripts : le projet analysé n'est pas fiable ; sans eux, un plugin livré dans
-        // son vendor/ (et autorisé par son composer.json) s'exécute dans le worker.
-        $output = shell_exec("cd " . escapeshellarg($projectPath) . " && composer audit --locked --no-plugins --no-scripts --format=json 2>/dev/null");
+        $output = $this->composerAudit($projectPath);
         if ($output) {
             $audit = json_decode($output, true);
             $advisories = $audit['advisories'] ?? [];
@@ -98,6 +95,32 @@ class A03Analyzer
         }
 
         return $findings;
+    }
+
+    /**
+     * Audite le composer.lock du projet sans rien exécuter ni contacter qui le projet choisit.
+     * Le projet n'est pas fiable : lancé dans son dossier, Composer chargerait les plugins de son vendor/
+     * et interrogerait les « repositories » de son composer.json (n'importe quelle URL, http compris).
+     * Seul le lock est donc copié dans un dossier neuf, à côté d'un composer.json vide : Packagist seul.
+     */
+    private function composerAudit(string $projectPath): ?string
+    {
+        if (!is_file($projectPath . '/composer.lock')) {
+            return null;
+        }
+
+        $dir = sys_get_temp_dir() . '/securescan_audit_' . bin2hex(random_bytes(8));
+        mkdir($dir, 0700);
+        try {
+            copy($projectPath . '/composer.lock', $dir . '/composer.lock');
+            file_put_contents($dir . '/composer.json', '{}');
+
+            return shell_exec('cd ' . escapeshellarg($dir) . ' && composer audit --locked --no-plugins --no-scripts --format=json 2>/dev/null') ?: null;
+        } finally {
+            @unlink($dir . '/composer.lock');
+            @unlink($dir . '/composer.json');
+            @rmdir($dir);
+        }
     }
 
     private function analyzeNpm(Scan $scan, string $projectPath): array
