@@ -29,13 +29,22 @@ class ProjectVoterTest extends TestCase
 
     public function testOwnerIsGrantedOnAllAttributes(): void
     {
-        $owner = new User();
+        $owner = (new User())->setIsVerified(true);
         $project = (new Project())->setOwner($owner);
 
         foreach ([ProjectVoter::VIEW, ProjectVoter::EDIT, ProjectVoter::DELETE, ProjectVoter::SCAN] as $attribute) {
             $result = $this->voter->vote($this->tokenFor($owner), $project, [$attribute]);
             $this->assertSame(VoterInterface::ACCESS_GRANTED, $result, "Attribute {$attribute} should be granted to the owner");
         }
+    }
+
+    public function testUnverifiedOwnerCanViewButNotScan(): void
+    {
+        $owner = new User(); // isVerified = false par défaut
+        $project = (new Project())->setOwner($owner);
+
+        $this->assertSame(VoterInterface::ACCESS_GRANTED, $this->voter->vote($this->tokenFor($owner), $project, [ProjectVoter::VIEW]));
+        $this->assertSame(VoterInterface::ACCESS_DENIED, $this->voter->vote($this->tokenFor($owner), $project, [ProjectVoter::SCAN]));
     }
 
     public function testOtherUserIsDeniedOnAllAttributes(): void
