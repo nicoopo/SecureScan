@@ -54,9 +54,11 @@ jobs:
 
       # Échoue si une dépendance PHP ou JS (importmap) a une faille connue
       - name: Security audit
-        run: |
-          composer audit --no-interaction
-          php bin/console importmap:audit
+        run: composer audit --no-interaction
+
+      # Échoue sur une vraie faille ; la limite de l'API GitHub (runner partagé) ne donne qu'un avertissement
+      - name: Security audit (importmap)
+        run: sh .github/importmap-audit.sh
 
       - name: Lint Twig
         run: php bin/console lint:twig templates
