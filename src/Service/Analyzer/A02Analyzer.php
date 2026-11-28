@@ -82,8 +82,11 @@ class A02Analyzer
     {
         $findings = [];
 
-        foreach ($this->collectFiles($projectPath) as $filePath) {
+        foreach (ProjectFiles::in($projectPath) as $filePath) {
             $ext      = $this->resolveExtension($filePath);
+            if ($ext !== 'env' && !in_array($ext, self::EXTENSIONS, true)) {
+                continue;
+            }
             $relative = $this->relativePath($projectPath, $filePath);
             $lines    = file($filePath, FILE_IGNORE_NEW_LINES);
 
@@ -129,43 +132,6 @@ class A02Analyzer
             ->setCodeSnippet($snippet);
 
         return $finding;
-    }
-    private function collectFiles(string $dir): \Generator
-    {
-        if (!is_dir($dir)) {
-            return;
-        }
-
-        $iterator = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($dir, \RecursiveDirectoryIterator::SKIP_DOTS),
-            \RecursiveIteratorIterator::LEAVES_ONLY
-        );
-
-        foreach ($iterator as $file) {
-            /** @var \SplFileInfo $file */
-            if (!$file->isFile()) {
-                continue;
-            }
-
-            $basename  = $file->getBasename();
-            $isEnvFile = str_starts_with($basename, '.env');
-            $ext       = strtolower($file->getExtension());
-
-            if (!$isEnvFile && !in_array($ext, self::EXTENSIONS, true)) {
-                continue;
-            }
-
-            // Ignorer les dossiers tiers et le dépôt Git
-            $path = $file->getPathname();
-            if (str_contains($path, DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR)
-                || str_contains($path, DIRECTORY_SEPARATOR . 'node_modules' . DIRECTORY_SEPARATOR)
-                || str_contains($path, DIRECTORY_SEPARATOR . '.git' . DIRECTORY_SEPARATOR)
-            ) {
-                continue;
-            }
-
-            yield $path;
-        }
     }
     private function resolveExtension(string $filePath): string
     {

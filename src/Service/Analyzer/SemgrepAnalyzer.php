@@ -70,7 +70,8 @@ class SemgrepAnalyzer
      *  affiche "requires login" tant que la CLI n'est pas authentifiée sur semgrep.dev. */
     private function extractSnippet(string $projectPath, string $filePath, int $line): string
     {
-        $lines = @file($projectPath . '/' . $filePath, FILE_IGNORE_NEW_LINES);
+        $path = $projectPath . '/' . $filePath;
+        $lines = ProjectFiles::isInside($projectPath, $path) ? @file($path, FILE_IGNORE_NEW_LINES) : false;
         if ($lines === false || !isset($lines[$line - 1])) {
             return '';
         }

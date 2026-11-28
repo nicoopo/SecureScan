@@ -183,7 +183,7 @@ class A06Analyzer
 
         $findings = [];
 
-        foreach ($this->collectFiles($projectPath) as $filePath) {
+        foreach (ProjectFiles::in($projectPath, self::EXTENSIONS) as $filePath) {
 
             $extension = strtolower(
                 pathinfo($filePath, PATHINFO_EXTENSION)
@@ -288,7 +288,7 @@ class A06Analyzer
             $projectPath
             . '/config/packages/security.yaml';
 
-        if (file_exists($securityFile)) {
+        if (ProjectFiles::isInside($projectPath, $securityFile)) {
 
             $securityContent = file_get_contents(
                 $securityFile
@@ -343,62 +343,6 @@ class A06Analyzer
     /**
      * Parcourt récursivement les fichiers.
      */
-    private function collectFiles(
-        string $dir
-    ): \Generator {
-
-        if (!is_dir($dir)) {
-            return;
-        }
-
-        $iterator = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator(
-                $dir,
-                \RecursiveDirectoryIterator::SKIP_DOTS
-            ),
-            \RecursiveIteratorIterator::LEAVES_ONLY
-        );
-
-        foreach ($iterator as $file) {
-
-            /** @var \SplFileInfo $file */
-
-            if (!$file->isFile()) {
-                continue;
-            }
-
-            if (
-                !in_array(
-                    strtolower($file->getExtension()),
-                    self::EXTENSIONS,
-                    true
-                )
-            ) {
-                continue;
-            }
-
-            $path = $file->getPathname();
-
-            if (
-                str_contains(
-                    $path,
-                    DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR
-                )
-                || str_contains(
-                    $path,
-                    DIRECTORY_SEPARATOR . 'node_modules' . DIRECTORY_SEPARATOR
-                )
-                || str_contains(
-                    $path,
-                    DIRECTORY_SEPARATOR . '.git' . DIRECTORY_SEPARATOR
-                )
-            ) {
-                continue;
-            }
-
-            yield $path;
-        }
-    }
 
     /**
      * Transforme un chemin absolu en chemin relatif.
