@@ -6,7 +6,9 @@ use App\Entity\Finding;
 use App\Entity\Fix;
 use App\Entity\Project;
 use App\Entity\Scan;
+use App\Entity\User;
 use App\Service\GitHubPushService;
+use App\Service\GitTokenCipher;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -33,6 +35,8 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 #[AllowMockObjectsWithoutExpectations]
 class GitHubPushServiceTest extends TestCase
 {
+    private const CIPHER_KEY = 'cle-de-test';
+
     private LoggerInterface&MockObject $logger;
 
     /** @var string[] */
@@ -45,8 +49,11 @@ class GitHubPushServiceTest extends TestCase
 
     protected function tearDown(): void
     {
+        // Récursif : les tests de push créent de vrais dépôts Git ; exec sans shell, chemins générés par le test
         foreach ($this->tempDirs as $dir) {
-            @rmdir($dir);
+            if (is_dir($dir)) {
+                (new \Symfony\Component\Process\Process(['rm', '-rf', '--', $dir]))->run();
+            }
         }
         $this->tempDirs = [];
     }
@@ -88,16 +95,68 @@ class GitHubPushServiceTest extends TestCase
         $this->assertSame(0, $calls);
     }
 
-    public function testReturnsFailureWhenGithubTokenIsEmpty(): void
+    public function testRefusesToPushWithoutATokenInTheOwnerProfile(): void
     {
         $calls = 0;
-        $scan  = $this->buildScan(fixBranch: 'fix/securescan-1', localPath: $this->createTempDir());
+        $scan  = $this->buildScan(fixBranch: 'fix/securescan-1', localPath: $this->createTempDir(), ownerToken: null);
 
-        $result = $this->buildService($this->trackingClient($calls), token: '')->push($scan);
+        $result = $this->buildService($this->trackingClient($calls))->push($scan);
 
+        // Plus de token serveur : sans token dans son profil, l'utilisateur ne pousse rien, et aucun appel à GitHub
         $this->assertFalse($result['success']);
-        $this->assertStringContainsString('GITHUB_TOKEN', $result['message']);
+        $this->assertStringContainsString('Mon profil', $result['message']);
         $this->assertSame(0, $calls);
+    }
+
+    public function testCallsTheGithubApiWithTheOwnerToken(): void
+    {
+        $authorization = null;
+        $client = new MockHttpClient(function (string $method, string $url, array $options) use (&$authorization): MockResponse {
+            $authorization ??= implode(', ', array_filter($options['headers'], static fn ($h) => str_starts_with($h, 'Authorization:')));
+
+            return new MockResponse('{}', ['http_code' => 404]);
+        });
+
+        $this->buildService($client)->push($this->buildScan(fixBranch: 'fix/securescan-1', localPath: $this->createTempDir(), ownerToken: 'ghp_jeton-du-proprietaire'));
+
+        $this->assertSame('Authorization: Bearer ghp_jeton-du-proprietaire', $authorization);
+    }
+
+    public function testPushesTheFixBranchThenOpensAPullRequest(): void
+    {
+        // Vrai git push, vers un dépôt local : GIT_CONFIG_GLOBAL redirige l'URL github.com vers ce dépôt
+        $bare = $this->createTempDir();
+        $work = $this->createTempDir();
+        $this->git($bare, 'init', '-q', '--bare');
+        $this->git($work, 'init', '-q', '-b', 'main');
+        file_put_contents($work . '/db.php', "<?php\n");
+        $this->git($work, 'add', 'db.php');
+        $this->git($work, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '-m', 'init');
+        $this->git($work, 'checkout', '-q', '-b', 'fix/securescan-1');
+        $globalConfig = $this->createTempDir() . '/gitconfig';
+        file_put_contents($globalConfig, "[url \"file://{$bare}\"]\n\tinsteadOf = https://github.com/acme/demo.git\n");
+        $previous = getenv('GIT_CONFIG_GLOBAL');
+        putenv("GIT_CONFIG_GLOBAL={$globalConfig}");
+        $_ENV['GIT_CONFIG_GLOBAL'] = $globalConfig;
+
+        $client = new MockHttpClient([
+            fn () => new MockResponse(json_encode(['default_branch' => 'main', 'permissions' => ['push' => true]]), ['http_code' => 200]),
+            fn () => new MockResponse(json_encode(['html_url' => 'https://github.com/acme/demo/pull/1']), ['http_code' => 201]),
+        ]);
+        $scan = $this->buildScan(fixBranch: 'fix/securescan-1', localPath: $work);
+
+        try {
+            $result = $this->buildService($client)->push($scan);
+        } finally {
+            putenv($previous === false ? 'GIT_CONFIG_GLOBAL' : "GIT_CONFIG_GLOBAL={$previous}");
+            unset($_ENV['GIT_CONFIG_GLOBAL']);
+        }
+
+        $this->assertTrue($result['success'], $result['message']);
+        $this->assertSame('https://github.com/acme/demo/pull/1', $result['prUrl']);
+        $branches = shell_exec('git -C ' . escapeshellarg($bare) . " for-each-ref --format='%(refname)' refs/heads/fix");
+        $this->assertSame("refs/heads/fix/securescan-1\n", $branches);
+        $this->assertStringNotContainsString('gh-test-token', (string) file_get_contents($work . '/.git/config'));
     }
 
     public function testReturnsFailureWhenRepositoryUrlCannotBeParsed(): void
@@ -209,7 +268,7 @@ class GitHubPushServiceTest extends TestCase
             ['http_code' => 200]
         ));
 
-        $result = $this->invokePrivate($this->buildService($client), 'getRepoInfo', ['acme', 'demo']);
+        $result = $this->invokePrivate($this->buildService($client), 'getRepoInfo', ['acme', 'demo', 'gh-test-token']);
 
         $this->assertSame(['defaultBranch' => 'develop', 'canPush' => true], $result);
     }
@@ -218,7 +277,7 @@ class GitHubPushServiceTest extends TestCase
     {
         $client = new MockHttpClient(fn () => new MockResponse('{}', ['http_code' => 200]));
 
-        $result = $this->invokePrivate($this->buildService($client), 'getRepoInfo', ['acme', 'demo']);
+        $result = $this->invokePrivate($this->buildService($client), 'getRepoInfo', ['acme', 'demo', 'gh-test-token']);
 
         $this->assertSame(['defaultBranch' => 'main', 'canPush' => false], $result);
     }
@@ -227,14 +286,14 @@ class GitHubPushServiceTest extends TestCase
     {
         $client = new MockHttpClient(fn () => new MockResponse('{}', ['http_code' => 404]));
 
-        $this->assertNull($this->invokePrivate($this->buildService($client), 'getRepoInfo', ['acme', 'demo']));
+        $this->assertNull($this->invokePrivate($this->buildService($client), 'getRepoInfo', ['acme', 'demo', 'gh-test-token']));
     }
 
     public function testGetRepoInfoReturnsNullOnTransportFailure(): void
     {
         $client = new MockHttpClient(fn () => new MockResponse('', ['error' => 'Connection refused']));
 
-        $this->assertNull($this->invokePrivate($this->buildService($client), 'getRepoInfo', ['acme', 'demo']));
+        $this->assertNull($this->invokePrivate($this->buildService($client), 'getRepoInfo', ['acme', 'demo', 'gh-test-token']));
     }
 
     // -------------------------------------------------------------------------
@@ -248,7 +307,7 @@ class GitHubPushServiceTest extends TestCase
             fn () => new MockResponse('{}', ['http_code' => 200]), // waitUntilReady : prêt immédiatement
         ]);
 
-        $result = $this->invokePrivate($this->buildService($client), 'ensureFork', ['acme', 'demo']);
+        $result = $this->invokePrivate($this->buildService($client), 'ensureFork', ['acme', 'demo', 'gh-test-token']);
 
         $this->assertSame(['my-account', 'demo'], $result);
     }
@@ -261,7 +320,7 @@ class GitHubPushServiceTest extends TestCase
             ->method('error')
             ->with($this->anything(), $this->callback(static fn (array $ctx) => $ctx['message'] === 'Forbidden'));
 
-        $this->assertNull($this->invokePrivate($this->buildService($client), 'ensureFork', ['acme', 'demo']));
+        $this->assertNull($this->invokePrivate($this->buildService($client), 'ensureFork', ['acme', 'demo', 'gh-test-token']));
     }
 
     public function testEnsureForkReturnsNullAndLogsOnTransportFailure(): void
@@ -270,14 +329,14 @@ class GitHubPushServiceTest extends TestCase
 
         $this->logger->expects($this->once())->method('error');
 
-        $this->assertNull($this->invokePrivate($this->buildService($client), 'ensureFork', ['acme', 'demo']));
+        $this->assertNull($this->invokePrivate($this->buildService($client), 'ensureFork', ['acme', 'demo', 'gh-test-token']));
     }
 
     public function testEnsureForkReturnsNullWhenResponseIsMissingOwnerOrName(): void
     {
         $client = new MockHttpClient(fn () => new MockResponse(json_encode(['owner' => null, 'name' => null]), ['http_code' => 202]));
 
-        $this->assertNull($this->invokePrivate($this->buildService($client), 'ensureFork', ['acme', 'demo']));
+        $this->assertNull($this->invokePrivate($this->buildService($client), 'ensureFork', ['acme', 'demo', 'gh-test-token']));
     }
 
     // -------------------------------------------------------------------------
@@ -297,7 +356,7 @@ class GitHubPushServiceTest extends TestCase
         $result = $this->invokePrivate(
             $this->buildService($client),
             'openPullRequest',
-            ['acme', 'demo', 'my-account', 'fix/securescan-1', 'main', $scan]
+            ['acme', 'demo', 'my-account', 'fix/securescan-1', 'main', $scan, 'gh-test-token']
         );
 
         $this->assertSame('https://github.com/acme/demo/pull/42', $result);
@@ -318,7 +377,7 @@ class GitHubPushServiceTest extends TestCase
         $result = $this->invokePrivate(
             $this->buildService($client),
             'openPullRequest',
-            ['acme', 'demo', 'my-account', 'fix/securescan-1', 'main', $scan]
+            ['acme', 'demo', 'my-account', 'fix/securescan-1', 'main', $scan, 'gh-test-token']
         );
 
         $this->assertSame('https://github.com/acme/demo/pull/7', $result);
@@ -337,7 +396,7 @@ class GitHubPushServiceTest extends TestCase
         $result = $this->invokePrivate(
             $this->buildService($client),
             'openPullRequest',
-            ['acme', 'demo', 'my-account', 'fix/securescan-1', 'main', $scan]
+            ['acme', 'demo', 'my-account', 'fix/securescan-1', 'main', $scan, 'gh-test-token']
         );
 
         $this->assertNull($result);
@@ -353,7 +412,7 @@ class GitHubPushServiceTest extends TestCase
         $result = $this->invokePrivate(
             $this->buildService($client),
             'openPullRequest',
-            ['acme', 'demo', 'my-account', 'fix/securescan-1', 'main', $scan]
+            ['acme', 'demo', 'my-account', 'fix/securescan-1', 'main', $scan, 'gh-test-token']
         );
 
         $this->assertNull($result);
@@ -374,9 +433,9 @@ class GitHubPushServiceTest extends TestCase
     // Helpers
     // -------------------------------------------------------------------------
 
-    private function buildService(MockHttpClient $client, string $token = 'gh-test-token'): GitHubPushService
+    private function buildService(MockHttpClient $client): GitHubPushService
     {
-        return new GitHubPushService($client, $this->logger, $token);
+        return new GitHubPushService($client, $this->logger, new GitTokenCipher(self::CIPHER_KEY));
     }
 
     private function trackingClient(int &$calls): MockHttpClient
@@ -388,10 +447,15 @@ class GitHubPushServiceTest extends TestCase
         });
     }
 
-    private function buildScan(?string $fixBranch, ?string $localPath, string $repositoryUrl = 'https://github.com/acme/demo.git'): Scan
+    /** Le token GitHub vient du profil du propriétaire, chiffré comme en vrai ; null = pas de token. */
+    private function buildScan(?string $fixBranch, ?string $localPath, string $repositoryUrl = 'https://github.com/acme/demo.git', ?string $ownerToken = 'gh-test-token'): Scan
     {
+        $owner = new User();
+        if ($ownerToken !== null) {
+            $owner->setGitToken((new GitTokenCipher(self::CIPHER_KEY))->encrypt($ownerToken));
+        }
         $project = new Project();
-        $project->setRepositoryUrl($repositoryUrl);
+        $project->setOwner($owner)->setRepositoryUrl($repositoryUrl);
         if ($localPath !== null) {
             $project->setLocalPath($localPath);
         }
@@ -428,6 +492,11 @@ class GitHubPushServiceTest extends TestCase
         // setAccessible() est un no-op deprecated depuis PHP 8.1 : la Reflection
         // peut déjà invoquer les méthodes privées sans cet appel.
         return (new \ReflectionMethod($object, $method))->invoke($object, ...$args);
+    }
+
+    private function git(string $dir, string ...$args): void
+    {
+        (new \Symfony\Component\Process\Process(['git', '-c', 'safe.directory=*', ...$args], $dir))->mustRun();
     }
 
     private function createTempDir(): string
