@@ -9,6 +9,7 @@ use App\Repository\ScanRepository;
 use App\Security\Voter\ProjectVoter;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -17,7 +18,13 @@ use Symfony\Component\Routing\Attribute\Route;
 final class ScanController extends AbstractController
 {
     #[Route('/scan/new', name: 'app_scan_new')]
-    public function new(Request $request, EntityManagerInterface $em, MessageBusInterface $bus, ScanRepository $scans): Response
+    public function new(
+        Request $request,
+        EntityManagerInterface $em,
+        MessageBusInterface $bus,
+        ScanRepository $scans,
+        #[Autowire('%app.uploads_dir%')] string $uploadsDir,
+    ): Response
     {
         if (!$this->getUser()->isVerified()) {
             $this->addFlash('verify_email', 'Confirmez votre adresse email pour lancer un scan.');
@@ -36,9 +43,9 @@ final class ScanController extends AbstractController
             $zipFile = $form->get('zipFile')->getData();
             if ($zipFile) {
                 $project->setSource(Project::SOURCE_ZIP);
-                $zipPath = '/var/www/html/var/uploads/' . uniqid() . '.zip';
-                $zipFile->move('/var/www/html/var/uploads/', basename($zipPath));
-                $project->setZipPath($zipPath);
+                $zipName = uniqid() . '.zip';
+                $zipFile->move($uploadsDir, $zipName);
+                $project->setZipPath($uploadsDir . '/' . $zipName);
             }
             $scan = new Scan();
             $project->addScan($scan);
