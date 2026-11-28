@@ -58,6 +58,10 @@ class Scan
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $fixBranch = null;
 
+    /** Jeton du lien public de partage (null = non partagé) */
+    #[ORM\Column(length: 32, nullable: true, unique: true)]
+    private ?string $shareToken = null;
+
     #[ORM\OneToMany(mappedBy: 'scan', targetEntity: Finding::class, cascade: ['persist', 'remove'], orphanRemoval: true)]
     private Collection $findings;
 
@@ -170,6 +174,9 @@ class Scan
 
     public function getFixBranch(): ?string { return $this->fixBranch; }
     public function setFixBranch(?string $branch): static { $this->fixBranch = $branch; return $this; }
+
+    public function getShareToken(): ?string { return $this->shareToken; }
+    public function setShareToken(?string $token): static { $this->shareToken = $token; return $this; }
 
     /** @return Collection<int, Finding> */
     public function getFindings(): Collection { return $this->findings; }

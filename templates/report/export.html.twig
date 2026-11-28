@@ -24,10 +24,12 @@
                 class="bg-white text-gray-900 px-3 py-1.5 rounded text-xs font-medium hover:bg-gray-100">
             Imprimer / Sauvegarder en PDF
         </button>
+        {% if not public|default(false) %}
         <a href="{{ path('report_show', {id: scan.id}) }}"
            class="text-gray-400 hover:text-white px-3 py-1.5 rounded text-xs">
             ← Retour
         </a>
+        {% endif %}
     </div>
 </div>
 
