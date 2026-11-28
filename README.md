@@ -163,11 +163,22 @@ docker exec -it securescan_app php bin/console doctrine:migrations:migrate
 # Charger les fixtures (données de test)
 docker exec -it securescan_app php bin/console doctrine:fixtures:load
 
-# Installer les assets
-docker exec -it securescan_app php bin/console asset-map:compile
+# Installer les assets JS et compiler le CSS Tailwind (sans ce CSS, /login renvoie une erreur 500)
+docker exec -it securescan_app php bin/console importmap:install
+docker exec -it securescan_app php bin/console tailwind:build
 ```
 
-> 🌐 L'application est disponible sur **http://localhost:8080** (nginx écoute sur 8080, voir `compose.yaml`)
+> 🌐 L'application est disponible sur **http://localhost:8080** (nginx écoute sur 8080, voir `compose.yaml`).
+> Les emails (confirmation d'inscription) arrivent dans Mailpit : **http://localhost:8025**.
+
+En développement, `docker exec -it securescan_app php bin/console tailwind:build --watch` recompile le
+CSS à chaque modification de template.
+
+> ⚠️ Ne lancez pas `asset-map:compile` en développement : nginx servirait alors les fichiers figés de
+> `public/assets/`, et vos modifications JS n'apparaîtraient plus. Si c'est déjà fait, supprimez `public/assets/`.
+
+Après une mise à jour qui touche `compose.yaml` ou le `Dockerfile` (nouveau volume, nouvelle variable),
+relancez `docker compose up -d --build`, puis `docker restart securescan_nginx` si le site répond 502.
 
 ---
 
@@ -298,7 +309,8 @@ php bin/console make:test
 ### 🎨 Assets (Asset Mapper)
 
 ```bash
-# Compiler les assets pour la prod
+# Compiler les assets pour la prod uniquement (en dev, nginx servirait des fichiers figés)
+php bin/console tailwind:build --minify
 php bin/console asset-map:compile
 
 # Voir la liste des assets mappés
