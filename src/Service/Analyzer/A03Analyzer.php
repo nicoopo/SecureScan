@@ -74,8 +74,10 @@ class A03Analyzer
             }
         }
 
-        // Composer audit (--locked : audite composer.lock directement, sans nécessiter `composer install`)
-        $output = shell_exec("cd " . escapeshellarg($projectPath) . " && composer audit --locked --format=json 2>/dev/null");
+        // Composer audit (--locked : audite composer.lock directement, sans nécessiter `composer install`).
+        // --no-plugins --no-scripts : le projet analysé n'est pas fiable ; sans eux, un plugin livré dans
+        // son vendor/ (et autorisé par son composer.json) s'exécute dans le worker.
+        $output = shell_exec("cd " . escapeshellarg($projectPath) . " && composer audit --locked --no-plugins --no-scripts --format=json 2>/dev/null");
         if ($output) {
             $audit = json_decode($output, true);
             $advisories = $audit['advisories'] ?? [];

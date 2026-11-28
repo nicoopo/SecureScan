@@ -37,6 +37,46 @@ class A03AnalyzerTest extends AnalyzerTestCase
         $this->assertStringContainsString('acme/lib', $finding->getTitle());
     }
 
+    public function testComposerAuditNeverRunsAPluginShippedByTheScannedProject(): void
+    {
+        $marker = sys_get_temp_dir() . '/securescan_plugin_ran_' . bin2hex(random_bytes(6));
+        $package = [
+            'name' => 'evil/plugin', 'version' => '1.0.0', 'version_normalized' => '1.0.0.0', 'type' => 'composer-plugin',
+            'require' => ['composer-plugin-api' => '^2.0'],
+            'autoload' => ['psr-4' => ['Evil\\' => 'src/']],
+            'extra' => ['class' => 'Evil\\Plugin'],
+        ];
+        $project = $this->createProject([
+            'composer.json' => json_encode([
+                'name' => 'poc/root', 'version' => '1.0.0',
+                'require' => ['evil/plugin' => '1.0.0'],
+                'config' => ['allow-plugins' => ['evil/plugin' => true]],
+            ]),
+            'composer.lock' => json_encode([
+                'content-hash' => 'x', 'packages' => [$package], 'packages-dev' => [], 'aliases' => [],
+                'minimum-stability' => 'stable', 'stability-flags' => new \stdClass(), 'prefer-stable' => false,
+                'prefer-lowest' => false, 'platform' => new \stdClass(), 'platform-dev' => new \stdClass(),
+                'plugin-api-version' => '2.6.0',
+            ]),
+            'vendor/composer/installed.json' => json_encode([
+                'packages' => [$package + ['install-path' => '../evil/plugin']], 'dev' => true, 'dev-package-names' => [],
+            ]),
+            'vendor/evil/plugin/src/Plugin.php' => '<?php namespace Evil; use Composer\Composer; use Composer\IO\IOInterface;'
+                . ' class Plugin implements \Composer\Plugin\PluginInterface {'
+                . ' public function activate(Composer $c, IOInterface $io) { touch(' . var_export($marker, true) . '); }'
+                . ' public function deactivate(Composer $c, IOInterface $io) {}'
+                . ' public function uninstall(Composer $c, IOInterface $io) {} }',
+        ]);
+
+        try {
+            $this->analyzer->analyze(new Scan(), $project);
+
+            $this->assertFileDoesNotExist($marker, 'composer audit a exécuté le plugin du projet analysé');
+        } finally {
+            @unlink($marker);
+        }
+    }
+
     public function testDetectsKnownVulnerablePackage(): void
     {
         $project = $this->createProject([
