@@ -1,0 +1,21 @@
+# Mises à jour automatiques des dépendances (#86).
+# Les PR visent develop : main est la branche par défaut, mais le travail se fait sur develop.
+# Les assets importmap ne sont pas gérés par Dependabot : ils sont audités en CI (importmap:audit).
+version: 2
+updates:
+  - package-ecosystem: composer
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      # Une seule PR pour les composants Symfony, qui sortent ensemble
+      symfony:
+        patterns: ["symfony/*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
