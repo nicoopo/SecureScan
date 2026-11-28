@@ -98,27 +98,64 @@ class A03Analyzer
     }
 
     /**
-     * Audite le composer.lock du projet sans rien exécuter ni contacter qui le projet choisit.
      * Le projet n'est pas fiable : lancé dans son dossier, Composer chargerait les plugins de son vendor/
      * et interrogerait les « repositories » de son composer.json (n'importe quelle URL, http compris).
-     * Seul le lock est donc copié dans un dossier neuf, à côté d'un composer.json vide : Packagist seul.
+     * Seul le lock est audité, à côté d'un composer.json vide : Packagist seul.
      */
     private function composerAudit(string $projectPath): ?string
     {
-        if (!is_file($projectPath . '/composer.lock')) {
-            return null;
+        return $this->auditInIsolation(
+            $projectPath,
+            ['composer.lock'],
+            ['composer.json' => '{}'],
+            'composer audit --locked --no-plugins --no-scripts --format=json',
+        );
+    }
+
+    /**
+     * Même raison : dans le dossier du projet, npm lirait son .npmrc (registry=...) et enverrait le
+     * lockfile à l'adresse choisie par le dépôt. Seuls package.json et le lock sont audités, registre imposé.
+     */
+    private function npmAudit(string $projectPath): ?string
+    {
+        return $this->auditInIsolation(
+            $projectPath,
+            ['package.json', 'package-lock.json'],
+            [],
+            'npm audit --json --registry=https://registry.npmjs.org/',
+        );
+    }
+
+    /**
+     * Lance un outil d'audit dans un dossier temporaire neuf qui ne contient que les fichiers listés :
+     * aucune configuration, aucun plugin ni aucun vendor/ du projet n'est lu.
+     *
+     * @param list<string>          $copy   fichiers du projet à copier (tous requis)
+     * @param array<string, string> $create fichiers créés avec ce contenu
+     */
+    private function auditInIsolation(string $projectPath, array $copy, array $create, string $command): ?string
+    {
+        foreach ($copy as $file) {
+            if (!is_file($projectPath . '/' . $file)) {
+                return null;
+            }
         }
 
         $dir = sys_get_temp_dir() . '/securescan_audit_' . bin2hex(random_bytes(8));
         mkdir($dir, 0700);
         try {
-            copy($projectPath . '/composer.lock', $dir . '/composer.lock');
-            file_put_contents($dir . '/composer.json', '{}');
+            foreach ($copy as $file) {
+                copy($projectPath . '/' . $file, $dir . '/' . $file);
+            }
+            foreach ($create as $file => $content) {
+                file_put_contents($dir . '/' . $file, $content);
+            }
 
-            return shell_exec('cd ' . escapeshellarg($dir) . ' && composer audit --locked --no-plugins --no-scripts --format=json 2>/dev/null') ?: null;
+            return shell_exec('cd ' . escapeshellarg($dir) . ' && ' . $command . ' 2>/dev/null') ?: null;
         } finally {
-            @unlink($dir . '/composer.lock');
-            @unlink($dir . '/composer.json');
+            foreach ([...$copy, ...array_keys($create)] as $file) {
+                @unlink($dir . '/' . $file);
+            }
             @rmdir($dir);
         }
     }
@@ -146,8 +183,7 @@ class A03Analyzer
             }
         }
 
-        // npm audit
-        $output = shell_exec("cd " . escapeshellarg($projectPath) . " && npm audit --json 2>/dev/null");
+        $output = $this->npmAudit($projectPath);
         if ($output) {
             $audit = json_decode($output, true);
             $vulns = $audit['vulnerabilities'] ?? [];

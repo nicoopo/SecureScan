@@ -39,17 +39,10 @@ class A03AnalyzerTest extends AnalyzerTestCase
 
     public function testComposerAuditNeverContactsARepositoryChosenByTheScannedProject(): void
     {
-        $this->skipWithoutComposer();
-        $marker = sys_get_temp_dir() . '/securescan_repo_contacted_' . bin2hex(random_bytes(6));
-        // Serveur HTTP local dans un processus à part : il note toute connexion, puis répond 404 pour ne pas bloquer Composer
-        $server = proc_open([PHP_BINARY, '-r', '
-            $s = stream_socket_server("tcp://127.0.0.1:0");
-            echo parse_url("tcp://" . stream_socket_get_name($s, false), PHP_URL_PORT), "\n";
-            if ($c = @stream_socket_accept($s, 120)) { touch($argv[1]); fwrite($c, "HTTP/1.0 404 Not Found\r\nContent-Length: 0\r\n\r\n"); fclose($c); }
-        ', $marker], [1 => ['pipe', 'w']], $pipes);
-        $port = (int) fgets($pipes[1]);
+        $this->skipWithout('composer');
+        [$port, $wasContacted] = $this->startRecordingServer();
 
-        $project = $this->createProject([
+        $this->analyzer->analyze(new Scan(), $this->createProject([
             'composer.json' => json_encode([
                 'name' => 'poc/root', 'version' => '1.0.0',
                 'repositories' => [['type' => 'composer', 'url' => "http://127.0.0.1:{$port}/interne"]],
@@ -62,22 +55,32 @@ class A03AnalyzerTest extends AnalyzerTestCase
                 'prefer-stable' => false, 'prefer-lowest' => false, 'platform' => new \stdClass(),
                 'platform-dev' => new \stdClass(), 'plugin-api-version' => '2.6.0',
             ]),
-        ]);
+        ]));
 
-        try {
-            $this->analyzer->analyze(new Scan(), $project);
+        $this->assertFalse($wasContacted(), 'composer audit a contacté une URL choisie par le projet analysé');
+    }
 
-            $this->assertFileDoesNotExist($marker, 'composer audit a contacté une URL choisie par le projet analysé');
-        } finally {
-            proc_terminate($server);
-            proc_close($server);
-            @unlink($marker);
-        }
+    public function testNpmAuditNeverContactsARegistryChosenByTheScannedProject(): void
+    {
+        $this->skipWithout('npm');
+        [$port, $wasContacted] = $this->startRecordingServer();
+        $manifest = ['name' => 'poc', 'version' => '1.0.0', 'dependencies' => ['left-pad' => '1.3.0']];
+
+        $this->analyzer->analyze(new Scan(), $this->createProject([
+            '.npmrc' => "registry=http://127.0.0.1:{$port}/interne/\n",
+            'package.json' => json_encode($manifest),
+            'package-lock.json' => json_encode([
+                'name' => 'poc', 'version' => '1.0.0', 'lockfileVersion' => 3, 'requires' => true,
+                'packages' => ['' => $manifest, 'node_modules/left-pad' => ['version' => '1.3.0']],
+            ]),
+        ]));
+
+        $this->assertFalse($wasContacted(), 'npm audit a contacté un registre choisi par le projet analysé');
     }
 
     public function testComposerAuditNeverRunsAPluginShippedByTheScannedProject(): void
     {
-        $this->skipWithoutComposer();
+        $this->skipWithout('composer');
         $marker = sys_get_temp_dir() . '/securescan_plugin_ran_' . bin2hex(random_bytes(6));
         $package = [
             'name' => 'evil/plugin', 'version' => '1.0.0', 'version_normalized' => '1.0.0.0', 'type' => 'composer-plugin',
@@ -204,11 +207,37 @@ class A03AnalyzerTest extends AnalyzerTestCase
         $this->assertSame([], array_values($triggeredStaticRuleIds));
     }
 
-    /** Sans composer, ces tests passeraient sans rien vérifier (aucun plugin lancé, aucune URL contactée). */
-    private function skipWithoutComposer(): void
+    /** Sans l'outil, ces tests passeraient sans rien vérifier (aucun plugin lancé, aucune URL contactée). */
+    private function skipWithout(string $tool): void
     {
-        if (!shell_exec('composer --version 2>/dev/null')) {
-            $this->markTestSkipped('composer est introuvable : impossible de vérifier ce que lance composer audit.');
+        if (!shell_exec($tool . ' --version 2>/dev/null')) {
+            $this->markTestSkipped("{$tool} est introuvable : impossible de vérifier ce que lance l'audit.");
         }
+    }
+
+    /**
+     * Serveur HTTP local, dans un processus à part, qui note toute connexion puis répond 404 (pour ne pas
+     * bloquer l'outil). Retourne son port et une fonction qui dit s'il a été contacté (et l'arrête).
+     *
+     * @return array{int, \Closure(): bool}
+     */
+    private function startRecordingServer(): array
+    {
+        $marker = sys_get_temp_dir() . '/securescan_contacted_' . bin2hex(random_bytes(6));
+        $server = proc_open([PHP_BINARY, '-r', '
+            $s = stream_socket_server("tcp://127.0.0.1:0");
+            echo parse_url("tcp://" . stream_socket_get_name($s, false), PHP_URL_PORT), "\n";
+            if ($c = @stream_socket_accept($s, 120)) { touch($argv[1]); fwrite($c, "HTTP/1.0 404 Not Found\r\nContent-Length: 0\r\n\r\n"); fclose($c); }
+        ', $marker], [1 => ['pipe', 'w']], $pipes);
+        $port = (int) fgets($pipes[1]);
+
+        return [$port, function () use ($server, $marker): bool {
+            proc_terminate($server);
+            proc_close($server);
+            $contacted = file_exists($marker);
+            @unlink($marker);
+
+            return $contacted;
+        }];
     }
 }
