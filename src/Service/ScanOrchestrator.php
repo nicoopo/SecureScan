@@ -44,7 +44,19 @@ class ScanOrchestrator
         $projectPath = $scan->getProject()?->getLocalPath();
 
         if (!$projectPath || !is_dir($projectPath)) {
-            $projectPath = $this->cloner->clone($scan->getProject());
+            try {
+                $projectPath = $this->cloner->clone($scan->getProject());
+            } catch (\Throwable $e) {
+                // Sans ça le scan reste "pending" pour toujours et la page se recharge sans fin
+                $scan->fail($e->getMessage());
+                $this->em->flush();
+                $this->logger->error('[ScanOrchestrator] Scan #{id} — échec de récupération du code : {message}', [
+                    'id'      => $scan->getId(),
+                    'message' => $e->getMessage(),
+                ]);
+
+                return;
+            }
             $scan->getProject()->setLocalPath($projectPath);
             $this->em->flush();
         }
