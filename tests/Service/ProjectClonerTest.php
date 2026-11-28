@@ -22,7 +22,7 @@ class ProjectClonerTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->cloner = new ProjectCloner();
+        $this->cloner = new ProjectCloner(sys_get_temp_dir() . '/securescan_projects');
     }
 
     protected function tearDown(): void

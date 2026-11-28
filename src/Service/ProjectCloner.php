@@ -2,6 +2,7 @@
 namespace App\Service;
 
 use App\Entity\Project;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
 
@@ -13,7 +14,8 @@ class ProjectCloner{
 
     /** Plafonds contre les « zip bombs » (archive minuscule qui occupe des Go une fois extraite). */
     public function __construct(
-        string $workDir = '/var/www/html/var/projects',
+        #[Autowire('%app.projects_dir%')]
+        string $workDir,
         private readonly int $maxZipEntries = 20_000,
         private readonly int $maxZipUncompressedBytes = 500 * 1024 * 1024,
         private readonly ?GitTokenCipher $tokenCipher = null,
