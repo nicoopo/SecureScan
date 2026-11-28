@@ -34,7 +34,7 @@ abstract class FunctionalTestCase extends WebTestCase
         $user = (new User())
             ->setEmail($email)
             ->setFullName('Test '.$email)
-            ->setPassword('inutilisé : connexion via loginUser()')
+            ->setPassword('') // jamais vérifié : connexion via loginUser()
             ->setRoles(['ROLE_USER']);
         $this->em->persist($user);
         $this->em->flush();
