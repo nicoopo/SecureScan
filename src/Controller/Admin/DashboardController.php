@@ -6,7 +6,6 @@ use App\Entity\Finding;
 use App\Entity\Fix;
 use App\Entity\Project;
 use App\Entity\Scan;
-use App\Entity\ScanReport;
 use App\Entity\User;
 
 use EasyCorp\Bundle\EasyAdminBundle\Attribute\AdminDashboard;
@@ -40,8 +39,6 @@ class DashboardController extends AbstractDashboardController
         yield MenuItem::linkToRoute('Projects', 'fas fa-folder', 'admin_project_index');
 
         yield MenuItem::linkToRoute('Scans', 'fas fa-shield-alt', 'admin_scan_index');
-
-        yield MenuItem::linkToRoute('Reports', 'fas fa-file-alt', 'admin_scan_report_index');
 
         yield MenuItem::linkToRoute('Findings', 'fas fa-bug', 'admin_finding_index');
 

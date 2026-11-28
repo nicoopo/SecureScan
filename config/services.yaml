@@ -14,7 +14,6 @@ services:
         autowire: true      # Automatically injects dependencies in your services.
         autoconfigure: true # Automatically registers your services as commands, event subscribers, etc.
         bind:
-            string $githubToken: '%env(GITHUB_TOKEN)%'
             string $mistralApiKey: '%env(MISTRAL_API_KEY)%'
             string $gitTokenKey: '%env(GIT_TOKEN_KEY)%'
 

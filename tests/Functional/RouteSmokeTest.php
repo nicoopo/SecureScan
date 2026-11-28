@@ -64,7 +64,7 @@ final class RouteSmokeTest extends FunctionalTestCase
         $this->client->request('GET', '/admin');
         self::assertResponseRedirects('/admin/user'); // le dashboard ouvre la liste des utilisateurs
 
-        foreach (['/admin/project', '/admin/scan', '/admin/finding', '/admin/fix', '/admin/scan-report', '/admin/user'] as $url) {
+        foreach (['/admin/project', '/admin/scan', '/admin/finding', '/admin/fix', '/admin/user'] as $url) {
             $this->client->request('GET', $url);
             self::assertResponseIsSuccessful($url);
         }

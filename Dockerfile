@@ -56,11 +56,6 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 # ── Semgrep (SAST) ────────────────────────────────────────────────────────────
 RUN pip3 install semgrep --break-system-packages
 
-# ── TruffleHog (secrets) ──────────────────────────────────────────────────────
-RUN curl -sSfL \
-    https://raw.githubusercontent.com/trufflesecurity/trufflehog/main/scripts/install.sh \
-    | sh -s -- -b /usr/local/bin
-
 # Config PHP
 COPY docker/php/php.ini     /usr/local/etc/php/conf.d/securescan.ini
 

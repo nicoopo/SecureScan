@@ -111,8 +111,6 @@ Tous les résultats sont mappés vers une catégorie OWASP Top 10:2025 (`Finding
 - **Liens symboliques** : les analyseurs ignorent les liens symboliques et refusent tout fichier qui
   sort du projet une fois les liens résolus (`ProjectFiles`) ; un dépôt ne peut donc pas faire lire
   un fichier du serveur.
-- **TruffleHog** est installé dans l'image et le tag `Finding::TOOL_TRUFFLEHOG` existe déjà dans
-  l'entité, mais aucun analyseur ne l'invoque encore — installé en prévision, pas branché.
 
 ## ⚙️ Configuration (clés API / tokens)
 
@@ -122,12 +120,13 @@ que les variables correspondantes ne sont pas renseignées dans `.env.local` :
 | Variable | Utilisée par | Effet si absente |
 |---|---|---|
 | `MISTRAL_API_KEY` | `MistralFixService` (bouton "✨ Générer avec l'IA") | Aucun appel API, le bouton échoue silencieusement |
-| `GITHUB_TOKEN` | `GitHubPushService` (bouton "Pousser vers GitHub") | Aucun appel API, le bouton échoue silencieusement |
 | `GIT_TOKEN_KEY` | `GitTokenCipher` (token Git du profil, pour les dépôts privés) | Le profil refuse d'enregistrer un token, avec un message |
 
 Pour `GIT_TOKEN_KEY` : générer une valeur avec `php -r "echo bin2hex(random_bytes(32));"`. La
 changer rend illisibles les tokens déjà enregistrés : les utilisateurs devront les ressaisir. Le
-token d'un utilisateur n'est envoyé qu'à `github.com` et `gitlab.com`.
+token d'un utilisateur n'est envoyé qu'à `github.com` et `gitlab.com`. Il sert au clone des dépôts
+privés **et** au bouton « Pousser vers GitHub » : chaque utilisateur pousse avec son propre token,
+jamais avec un token du serveur (sans token dans son profil, le push est refusé avec un message).
 
 Ces trois variables sont **à régler en production** (les valeurs fournies ne conviennent qu'au dev) :
 
@@ -140,11 +139,11 @@ Ces trois variables sont **à régler en production** (les valeurs fournies ne c
 Après un déploiement, redémarrez le worker : il garde sinon l'ancien code en mémoire (routes,
 services), et les emails ou les scans échouent.
 
-Pour `GITHUB_TOKEN` : utiliser un **classic token** (scope `repo` ou `public_repo`), pas un
-token fine-grained — l'API GitHub refuse la création de fork via un token fine-grained quels
-que soient les droits accordés (`Resource not accessible by personal access token`). Le fork
-automatique n'est déclenché que si le token n'a pas les droits d'écriture sur le dépôt scanné
-(contribution à un projet qu'on ne possède pas).
+Pour pousser des corrections, le token du profil doit être un **classic token** (scope `repo` ou
+`public_repo`), pas un token fine-grained — l'API GitHub refuse la création de fork via un token
+fine-grained quels que soient les droits accordés (`Resource not accessible by personal access token`).
+Le fork automatique n'est déclenché que si le token n'a pas les droits d'écriture sur le dépôt scanné
+(contribution à un projet qu'on ne possède pas) : la branche part alors sur le fork de l'utilisateur.
 
 ## 🧪 Tests
 

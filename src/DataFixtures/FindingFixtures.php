@@ -118,7 +118,7 @@ class FindingFixtures extends Fixture implements FixtureGroupInterface, Dependen
             ],
             [
                 'scan'        => ScanFixtures::SCAN_PHP_REF,
-                'tool'        => Finding::TOOL_TRUFFLEHOG,
+                'tool'        => Finding::TOOL_SECURESCAN,
                 'severity'    => Finding::SEVERITY_HIGH,
                 'owasp'       => Finding::OWASP_A04,
                 'title'       => 'Clé API hardcodée',
@@ -218,7 +218,7 @@ class FindingFixtures extends Fixture implements FixtureGroupInterface, Dependen
             ],
             [
                 'scan'        => ScanFixtures::SCAN_JS_REF,
-                'tool'        => Finding::TOOL_TRUFFLEHOG,
+                'tool'        => Finding::TOOL_SECURESCAN,
                 'severity'    => Finding::SEVERITY_HIGH,
                 'owasp'       => Finding::OWASP_A04,
                 'title'       => 'Token JWT hardcodé',
@@ -282,7 +282,7 @@ class FindingFixtures extends Fixture implements FixtureGroupInterface, Dependen
             ],
             [
                 'scan'        => ScanFixtures::SCAN_PY_REF,
-                'tool'        => Finding::TOOL_TRUFFLEHOG,
+                'tool'        => Finding::TOOL_SECURESCAN,
                 'severity'    => Finding::SEVERITY_HIGH,
                 'owasp'       => Finding::OWASP_A04,
                 'title'       => 'Clé AWS hardcodée',
