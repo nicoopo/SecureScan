@@ -39,6 +39,11 @@ class ProjectVoter extends Voter
         /** @var Project $project */
         $project = $subject;
 
+        // Lancer un scan demande en plus une adresse email confirmée (#65)
+        if ($attribute === self::SCAN && !$user->isVerified()) {
+            return false;
+        }
+
         // Seul le propriétaire a accès
         return $project->getOwner() === $user;
     }

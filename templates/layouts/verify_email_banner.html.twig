@@ -1,0 +1,12 @@
+{% for message in app.flashes('verify_email') %}
+    <p role="status" class="w-full bg-emerald-50 border-b border-emerald-200 px-6 py-2 text-sm text-emerald-800 text-center">{{ message }}</p>
+{% endfor %}
+{% if app.user and not app.user.isVerified %}
+    <div role="alert" data-verify-email-banner class="w-full bg-amber-50 border-b border-amber-200 px-6 py-2 text-sm text-amber-900 flex flex-wrap items-center justify-center gap-3">
+        <span>Confirmez votre adresse email ({{ app.user.email }}) pour lancer des scans.</span>
+        <form method="post" action="{{ path('app_verify_resend') }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('verify_resend') }}">
+            <button type="submit" class="underline font-medium hover:text-amber-700">Renvoyer le lien</button>
+        </form>
+    </div>
+{% endif %}

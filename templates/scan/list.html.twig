@@ -98,7 +98,15 @@
                                 {% endif %}
                             </td>
                             <td class="px-6 py-4 text-gray-500 text-xs font-mono">{{ scan.startedAt|date('d/m/Y H:i') }}</td>
-                            <td class="px-6 py-4 text-right">
+                            <td class="px-6 py-4 text-right whitespace-nowrap">
+                                {% if scan.status not in ['pending', 'running'] and is_granted('project_scan', scan.project) %}
+                                    <form method="post" action="{{ path('app_scan_rescan', {id: scan.id}) }}" class="inline">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('rescan' ~ scan.id) }}">
+                                        <button type="submit" class="px-3 py-1.5 rounded-md border border-gray-300 hover:bg-gray-50 text-gray-700 text-xs font-medium">
+                                            Rescanner
+                                        </button>
+                                    </form>
+                                {% endif %}
                                 <a href="{{ path('app_scan_detail', {id: scan.id}) }}"
                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs font-medium">
                                     Voir →

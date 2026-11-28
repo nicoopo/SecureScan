@@ -30,6 +30,28 @@ Le principe, de bout en bout :
    créée dans le clone local ; le bouton "Pousser vers GitHub" pousse la branche (fork
    automatique si le token n'a pas les droits d'écriture sur le dépôt) et ouvre une pull request.
 
+### Autour du scan
+
+- **Rescan** : le bouton « Rescanner » relance un scan sur un projet existant. Un dépôt Git est
+  recloné pour analyser le code à jour ; une archive ZIP réutilise le dossier extrait.
+- **Dépôts privés** : dans « Mon profil » (clic sur son email), l'utilisateur enregistre un token
+  d'accès personnel GitHub/GitLab. Il est chiffré en base, jamais réaffiché, et n'est envoyé qu'à
+  `github.com` et `gitlab.com`.
+- **Partage** : le bouton « Partager » d'un rapport crée un lien public en lecture seule ; en
+  générer un nouveau désactive l'ancien.
+- **Upload ZIP contrôlé** : 50 Mo maximum, type vérifié sur le contenu, et refus avant extraction
+  des archives de plus de 20 000 fichiers, de plus de 500 Mo décompressées ou contenant des chemins
+  qui sortent du dossier (`..`, chemin absolu).
+
+### Comptes
+
+- **Confirmation de l'email** : à l'inscription, un lien signé (valable 1 heure) est envoyé. Un
+  compte non confirmé peut se connecter mais pas lancer de scan ; un bandeau permet de renvoyer le
+  lien.
+- **Mot de passe oublié** : lien par email, valable 1 heure et à usage unique, une demande par
+  heure et par compte. La réponse est la même que le compte existe ou non.
+- En dev, tous les emails arrivent dans Mailpit : **http://localhost:8025**.
+
 ## 🏗️ Architecture
 
 | Composant | Rôle |
@@ -45,7 +67,10 @@ Le principe, de bout en bout :
 | `src/Service/GitFixWorkflowService.php` | Crée/commit la branche `fix/securescan-{date}` |
 | `src/Service/GitHubPushService.php` | Push + ouverture de PR (fallback fork si pas de droit d'écriture) |
 | `src/Service/ChartService.php` / `ReportGeneratorService.php` | Graphiques dashboard / export PDF |
-| `src/Security/Voter/ProjectVoter.php` | Un projet n'est visible/scannable que par son propriétaire |
+| `src/Security/Voter/ProjectVoter.php` | Un projet n'est visible/scannable que par son propriétaire (scan : email confirmé requis) |
+| `src/Security/EmailVerifier.php` | Envoi et validation du lien de confirmation d'email |
+| `src/Controller/ForgotPasswordController.php` | Mot de passe oublié (`symfonycasts/reset-password-bundle`) |
+| `src/Controller/ProfileController.php` + `src/Service/GitTokenCipher.php` | Profil et token Git chiffré (sodium) |
 | `src/Message/RunScanMessage.php` + `RunScanMessageHandler` | Scan asynchrone via Symfony Messenger |
 
 **Conteneurs Docker** (`compose.yaml`) :
@@ -90,6 +115,22 @@ que les variables correspondantes ne sont pas renseignées dans `.env.local` :
 |---|---|---|
 | `MISTRAL_API_KEY` | `MistralFixService` (bouton "✨ Générer avec l'IA") | Aucun appel API, le bouton échoue silencieusement |
 | `GITHUB_TOKEN` | `GitHubPushService` (bouton "Pousser vers GitHub") | Aucun appel API, le bouton échoue silencieusement |
+| `GIT_TOKEN_KEY` | `GitTokenCipher` (token Git du profil, pour les dépôts privés) | Le profil refuse d'enregistrer un token, avec un message |
+
+Pour `GIT_TOKEN_KEY` : générer une valeur avec `php -r "echo bin2hex(random_bytes(32));"`. La
+changer rend illisibles les tokens déjà enregistrés : les utilisateurs devront les ressaisir. Le
+token d'un utilisateur n'est envoyé qu'à `github.com` et `gitlab.com`.
+
+Ces trois variables sont **à régler en production** (les valeurs fournies ne conviennent qu'au dev) :
+
+| Variable | Rôle | Valeur en dev |
+|---|---|---|
+| `TRUSTED_HOSTS` | Expression régulière des noms d'hôte acceptés ; tout autre en-tête `Host` reçoit une 400. **Sans le vrai domaine, tout le site répond 400.** | `^(localhost\|127\.0\.0\.1)$` |
+| `DEFAULT_URI` | Adresse publique du site, utilisée pour les liens des emails (envoyés par le worker, sans requête HTTP) | `http://localhost:8080` (`compose.override.yaml`) |
+| `MAILER_DSN` | Envoi des emails (confirmation, mot de passe oublié) | `smtp://mailer:1025` (Mailpit) |
+
+Après un déploiement, redémarrez le worker : il garde sinon l'ancien code en mémoire (routes,
+services), et les emails ou les scans échouent.
 
 Pour `GITHUB_TOKEN` : utiliser un **classic token** (scope `repo` ou `public_repo`), pas un
 token fine-grained — l'API GitHub refuse la création de fork via un token fine-grained quels
@@ -100,19 +141,24 @@ automatique n'est déclenché que si le token n'a pas les droits d'écriture sur
 ## 🧪 Tests
 
 ```bash
-# Suite complète (unitaire pur : pas de kernel Symfony, pas de vraie DB)
-php vendor/bin/phpunit
+# Suite complète, dans le conteneur
+docker exec securescan_app php vendor/bin/phpunit
 # ou
 make test
 ```
 
-`tests/Service/`, `tests/Service/Analyzer/`, `tests/Entity/`, `tests/Security/Voter/` et
-`tests/MessageHandler/` couvrent l'intégralité de `src/Service/`, `ProjectVoter`,
-`Scan::computeScore()` et `RunScanMessageHandler`. CI GitHub Actions
-(`.github/workflows/tests.yml`) sur chaque push/PR vers `main`/`develop`.
+- **Tests unitaires** (`tests/Service/`, `tests/Entity/`, `tests/Security/Voter/`,
+  `tests/MessageHandler/`) : services, analyseurs, score, voter.
+- **Tests fonctionnels** (`tests/Functional/`) : kernel Symfony complet sur une base **SQLite**
+  recréée à chaque test (`phpunit.dist.xml` force `APP_ENV=test` et `DATABASE_URL`). Ils couvrent
+  les routes, le firewall, le contrôle d'accès, l'inscription et la confirmation d'email, le mot de
+  passe oublié, le profil, le partage, le rescan et l'upload ZIP. Les emails et les messages
+  Messenger passent par un transport en mémoire : aucun vrai scan ni envoi.
 
-Hors périmètre actuel (nécessiteraient des tests fonctionnels avec kernel Symfony) :
-contrôleurs, repositories Doctrine, formulaires.
+**CI GitHub Actions** (`.github/workflows/tests.yml`), sur chaque push/PR vers `main`/`develop` :
+`composer audit` et `importmap:audit` (le build échoue en cas de faille connue), `lint:twig`,
+`lint:container`, `doctrine:schema:validate` sur un MySQL migré, puis PHPUnit. **Dependabot**
+propose chaque semaine les mises à jour Composer et GitHub Actions (PR vers `develop`).
 
 ---
 
@@ -158,11 +204,22 @@ docker exec -it securescan_app php bin/console doctrine:migrations:migrate
 # Charger les fixtures (données de test)
 docker exec -it securescan_app php bin/console doctrine:fixtures:load
 
-# Installer les assets
-docker exec -it securescan_app php bin/console asset-map:compile
+# Installer les assets JS et compiler le CSS Tailwind (sans ce CSS, /login renvoie une erreur 500)
+docker exec -it securescan_app php bin/console importmap:install
+docker exec -it securescan_app php bin/console tailwind:build
 ```
 
-> 🌐 L'application est disponible sur **http://localhost:8080** (nginx écoute sur 8080, voir `compose.yaml`)
+> 🌐 L'application est disponible sur **http://localhost:8080** (nginx écoute sur 8080, voir `compose.yaml`).
+> Les emails (confirmation d'inscription) arrivent dans Mailpit : **http://localhost:8025**.
+
+En développement, `docker exec -it securescan_app php bin/console tailwind:build --watch` recompile le
+CSS à chaque modification de template.
+
+> ⚠️ Ne lancez pas `asset-map:compile` en développement : nginx servirait alors les fichiers figés de
+> `public/assets/`, et vos modifications JS n'apparaîtraient plus. Si c'est déjà fait, supprimez `public/assets/`.
+
+Après une mise à jour qui touche `compose.yaml` ou le `Dockerfile` (nouveau volume, nouvelle variable),
+relancez `docker compose up -d --build`, puis `docker restart securescan_nginx` si le site répond 502.
 
 ---
 
@@ -293,7 +350,8 @@ php bin/console make:test
 ### 🎨 Assets (Asset Mapper)
 
 ```bash
-# Compiler les assets pour la prod
+# Compiler les assets pour la prod uniquement (en dev, nginx servirait des fichiers figés)
+php bin/console tailwind:build --minify
 php bin/console asset-map:compile
 
 # Voir la liste des assets mappés
@@ -493,6 +551,14 @@ docker exec -it securescan_app php bin/console cache:clear
 ```bash
 docker exec -it securescan_app chmod -R 777 var/
 ```
+Pour le clonage des dépôts (`var/projects`, volume `projects_data`) : relancer
+`docker compose up -d --build`, qui crée le dossier avec le bon propriétaire (`www-data`).
+
+### Le site répond 400 (Bad Request)
+L'hôte utilisé n'est pas dans `TRUSTED_HOSTS` (voir Configuration).
+
+### Le site répond 502 après `docker compose up`
+nginx garde l'ancienne adresse du conteneur `app` : `docker restart securescan_nginx`.
 
 ### Réinitialiser complètement la BDD
 ```bash

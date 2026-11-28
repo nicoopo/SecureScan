@@ -7,6 +7,7 @@ use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
+use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: ScanRepository::class)]
 class Scan
@@ -29,6 +30,7 @@ class Scan
 
     #[ORM\ManyToOne(inversedBy: 'scans')]
     #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
+    #[Assert\NotNull(message: 'Ce champ est obligatoire.')]
     private ?Project $project = null;
 
     #[ORM\Column(length: 20)]
@@ -55,6 +57,10 @@ class Scan
     /** Branche Git créée pour les corrections (ex: fix/securescan-2026-05-10) */
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $fixBranch = null;
+
+    /** Jeton du lien public de partage (null = non partagé) */
+    #[ORM\Column(length: 32, nullable: true, unique: true)]
+    private ?string $shareToken = null;
 
     #[ORM\OneToMany(mappedBy: 'scan', targetEntity: Finding::class, cascade: ['persist', 'remove'], orphanRemoval: true)]
     private Collection $findings;
@@ -168,6 +174,9 @@ class Scan
 
     public function getFixBranch(): ?string { return $this->fixBranch; }
     public function setFixBranch(?string $branch): static { $this->fixBranch = $branch; return $this; }
+
+    public function getShareToken(): ?string { return $this->shareToken; }
+    public function setShareToken(?string $token): static { $this->shareToken = $token; return $this; }
 
     /** @return Collection<int, Finding> */
     public function getFindings(): Collection { return $this->findings; }

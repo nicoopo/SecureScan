@@ -2,6 +2,9 @@
 framework:
     secret: '%env(APP_SECRET)%'
 
+    # Refuse (400) tout en-tête Host inconnu : Symfony s'en sert pour les URL absolues des emails (#114)
+    trusted_hosts: '%env(TRUSTED_HOSTS)%'
+
     # Note that the session will be started ONLY if you read or write from it.
     session: true
 

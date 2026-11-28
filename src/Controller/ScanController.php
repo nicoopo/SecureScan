@@ -18,11 +18,17 @@ final class ScanController extends AbstractController
     #[Route('/scan/new', name: 'app_scan_new')]
     public function new(Request $request, EntityManagerInterface $em, MessageBusInterface $bus): Response
     {
+        if (!$this->getUser()->isVerified()) {
+            $this->addFlash('verify_email', 'Confirmez votre adresse email pour lancer un scan.');
+
+            return $this->redirectToRoute('app_dashboard');
+        }
+
         $project = new Project();
+        $project->setOwner($this->getUser()); // avant isValid() : owner est NotNull
         $form = $this->createForm(ProjectType::class, $project);
         $form->handleRequest($request);
         if ($form->isSubmitted() && $form->isValid()) {
-            $project->setOwner($this->getUser());
             $zipFile = $form->get('zipFile')->getData();
             if ($zipFile) {
                 $project->setSource(Project::SOURCE_ZIP);
@@ -41,6 +47,30 @@ final class ScanController extends AbstractController
         return $this->render('scan/new.html.twig', [
             'form' => $form,
         ]);
+    }
+
+    #[Route('/scan/{id}/rescan', name: 'app_scan_rescan', methods: ['POST'])]
+    public function rescan(Scan $scan, Request $request, EntityManagerInterface $em, MessageBusInterface $bus): Response
+    {
+        $project = $scan->getProject();
+        $this->denyAccessUnlessGranted(ProjectVoter::SCAN, $project);
+        if (!$this->isCsrfTokenValid('rescan'.$scan->getId(), $request->request->getString('_token'))) {
+            throw $this->createAccessDeniedException('Jeton CSRF invalide.');
+        }
+
+        // Dépôt Git : nouveau clone pour analyser le code à jour. ZIP : on garde le dossier extrait (corrections acceptées incluses).
+        // shortcut: l'ancien clone reste sur le disque (il porte peut-être une branche de fix non poussée), à nettoyer si var/projects grossit
+        if ($project->getSource() === Project::SOURCE_GIT) {
+            $project->setLocalPath(null);
+        }
+
+        $newScan = new Scan();
+        $project->addScan($newScan);
+        $em->persist($newScan);
+        $em->flush();
+        $bus->dispatch(new RunScanMessage($newScan->getId()));
+
+        return $this->redirectToRoute('app_scan_detail', ['id' => $newScan->getId()]);
     }
 
     #[Route('/scan', name: 'app_scan_list')]

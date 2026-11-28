@@ -22,7 +22,7 @@
         </nav>
         <div class="ml-auto flex items-center gap-2">
             {% if app.user %}
-                <span class="text-sm text-gray-600">{{ app.user.email }}</span>
+                <a href="{{ path('app_profile') }}" class="text-sm text-gray-600 hover:text-red-600" title="Mon profil">{{ app.user.email }}</a>
                 <a href="{{ path('app_logout') }}">
                     <button class="border border-gray-300 bg-white hover:bg-gray-50 text-gray-900 px-4 py-2 rounded-lg text-sm font-medium">Déconnexion</button>
                 </a>

@@ -4,6 +4,9 @@ services:
     environment:
       APP_ENV: dev
       APP_DEBUG: "1"
+      MAILER_DSN: smtp://mailer:1025
+      # Adresse publique du site : sert aux liens des emails envoyés par le worker
+      DEFAULT_URI: http://localhost:8080
       XDEBUG_MODE: ${XDEBUG_MODE:-off}
       XDEBUG_CONFIG: >-
         client_host=host.docker.internal
@@ -15,6 +18,10 @@ services:
     environment:
       APP_ENV: dev
       APP_DEBUG: "1"
+      # Les emails partent par Messenger : c'est le worker qui les envoie (visibles sur http://localhost:8025)
+      MAILER_DSN: smtp://mailer:1025
+      # Adresse publique du site : sert aux liens des emails envoyés par le worker
+      DEFAULT_URI: http://localhost:8080
 
   database:
     ports:

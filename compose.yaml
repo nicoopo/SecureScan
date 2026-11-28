@@ -11,13 +11,15 @@ services:
     environment:
       APP_ENV: ${APP_ENV:-dev}
       APP_SECRET: ${APP_SECRET:-changeme}
-      DATABASE_URL: mysql://${MYSQL_USER:-app}:${MYSQL_PASSWORD:-!ChangeMe!}@database:3306/${MYSQL_DATABASE:-app}?serverVersion=8.0&charset=utf8mb4
+      DATABASE_URL: mysql://${MYSQL_USER:-app}:${MYSQL_PASSWORD:-!ChangeMe!}@database:3306/${MYSQL_DATABASE:-app}?serverVersion=8.0.32&charset=utf8mb4
       MESSENGER_TRANSPORT_DSN: doctrine://default?auto_setup=0
     volumes:
       - .:/var/www/html
       - vendor_data:/var/www/html/vendor
       - cache_data:/var/www/html/var/cache
       - uploads_data:/var/www/html/var/uploads
+      # Volume nommé : le worker (www-data) doit pouvoir y cloner, ce que le bind mount ne garantit pas sur Linux (#54)
+      - projects_data:/var/www/html/var/projects
     depends_on:
       database:
         condition: service_healthy
@@ -52,12 +54,14 @@ services:
     environment:
       APP_ENV: ${APP_ENV:-dev}
       APP_SECRET: ${APP_SECRET:-changeme}
-      DATABASE_URL: mysql://${MYSQL_USER:-app}:${MYSQL_PASSWORD:-!ChangeMe!}@database:3306/${MYSQL_DATABASE:-app}?serverVersion=8.0&charset=utf8mb4
+      DATABASE_URL: mysql://${MYSQL_USER:-app}:${MYSQL_PASSWORD:-!ChangeMe!}@database:3306/${MYSQL_DATABASE:-app}?serverVersion=8.0.32&charset=utf8mb4
       MESSENGER_TRANSPORT_DSN: doctrine://default?auto_setup=0
     volumes:
       - .:/var/www/html
       - vendor_data:/var/www/html/vendor
       - uploads_data:/var/www/html/var/uploads
+      # Volume nommé : le worker (www-data) doit pouvoir y cloner, ce que le bind mount ne garantit pas sur Linux (#54)
+      - projects_data:/var/www/html/var/projects
     depends_on:
       database:
         condition: service_healthy
@@ -87,6 +91,7 @@ services:
 volumes:
   vendor_data:
   uploads_data:
+  projects_data:
   cache_data:
   database_data:
 

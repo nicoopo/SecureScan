@@ -23,6 +23,14 @@
         </div>
         <!-- Status badge -->
         <div class="flex items-center gap-3">
+            {% if scan.status not in ['pending', 'running'] and is_granted('project_scan', scan.project) %}
+                <form method="post" action="{{ path('app_scan_rescan', {id: scan.id}) }}">
+                    <input type="hidden" name="_token" value="{{ csrf_token('rescan' ~ scan.id) }}">
+                    <button type="submit" class="px-4 py-2 rounded-lg border border-gray-300 hover:bg-gray-50 text-gray-700 text-sm font-medium transition-colors">
+                        Rescanner
+                    </button>
+                </form>
+            {% endif %}
             {% if scan.status == 'done' or scan.status == 'completed' %}
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium badge-low">
                 <span class="w-2 h-2 rounded-full bg-acid inline-block"></span>

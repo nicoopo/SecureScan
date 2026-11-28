@@ -1,0 +1,16 @@
+{% extends 'layouts/authLayout.html.twig' %}
+{% block title %}Vérifiez vos emails{% endblock %}
+{% block auth_content %}
+<div class="bg-white border border-gray-200 rounded-lg shadow p-6" data-check-email>
+    <h2 class="text-lg font-semibold mb-2">Vérifiez vos emails</h2>
+    {# Message identique que le compte existe ou non : pas d'énumération des comptes #}
+    <p class="text-sm text-gray-600">
+        Si un compte correspond à cette adresse, un lien de réinitialisation vient d'être envoyé.
+        Il est valable 1 heure et ne fonctionne qu'une fois.
+    </p>
+    <p class="text-sm text-gray-600 mt-3">
+        Rien reçu ? Vérifiez vos spams. Une seule demande par heure est acceptée.
+    </p>
+    <p class="text-center text-sm text-gray-600 mt-4"><a href="{{ path('app_login') }}" class="underline underline-offset-4">Retour à la connexion</a></p>
+</div>
+{% endblock %}
