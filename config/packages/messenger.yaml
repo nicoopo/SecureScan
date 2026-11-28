@@ -24,3 +24,10 @@ framework:
 
             # Route your messages to the transports
             App\Message\RunScanMessage: async
+
+when@test:
+    framework:
+        messenger:
+            transports:
+                # Les tests vérifient l'envoi du message sans lancer de vrai scan
+                async: 'in-memory://'

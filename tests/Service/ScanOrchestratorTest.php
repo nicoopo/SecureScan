@@ -161,6 +161,21 @@ class ScanOrchestratorTest extends TestCase
         $this->assertStringContainsString($unusablePath, (string) $scan->getErrorMessage());
     }
 
+    public function testFailsScanWhenCloneThrows(): void
+    {
+        $scan = $this->buildScan(null);
+
+        $this->cloner->expects($this->once())->method('clone')
+            ->willThrowException(new \RuntimeException('Échec du clonage Git : could not read Username'));
+        $this->a01->expects($this->never())->method('analyze');
+        $this->logger->expects($this->once())->method('error');
+
+        $this->orchestrator->run($scan);
+
+        $this->assertSame(Scan::STATUS_FAILED, $scan->getStatus());
+        $this->assertStringContainsString('could not read Username', (string) $scan->getErrorMessage());
+    }
+
     public function testAggregatesFindingsFromAllAnalyzersPersistsFixesAndMarksScanDone(): void
     {
         $scan = $this->buildScan($this->createTempDir());
