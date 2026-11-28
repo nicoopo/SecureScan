@@ -223,7 +223,7 @@ class A07Analyzer
     {
         $findings = [];
 
-        foreach ($this->collectFiles($projectPath) as $filePath) {
+        foreach (ProjectFiles::in($projectPath) as $filePath) {
             $ext      = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
             $relative = ltrim(substr($filePath, strlen(rtrim($projectPath, '/\\'))), '/\\');
             $lines    = file($filePath, FILE_IGNORE_NEW_LINES);
@@ -261,20 +261,4 @@ class A07Analyzer
         return $findings;
     }
 
-    private function collectFiles(string $dir): \Generator
-    {
-        if (!is_dir($dir)) return;
-
-        $iterator = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($dir, \RecursiveDirectoryIterator::SKIP_DOTS),
-            \RecursiveIteratorIterator::LEAVES_ONLY
-        );
-
-        foreach ($iterator as $file) {
-            if (!$file->isFile()) continue;
-            $path = $file->getPathname();
-            if (str_contains($path, '/vendor/') || str_contains($path, '/node_modules/') || str_contains($path, '/.git/')) continue;
-            yield $path;
-        }
-    }
 }

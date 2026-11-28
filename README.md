@@ -104,6 +104,13 @@ Tous les résultats sont mappés vers une catégorie OWASP Top 10:2025 (`Finding
   `A03Analyzer` les appelle quand même, mais `shell_exec` renvoie une sortie vide (aucune
   erreur, juste aucun finding sur ces manifestes). Pour scanner des projets Go/Ruby, ajouter les
   toolchains correspondantes au `Dockerfile`.
+- `pip-audit` (Python) n'est **pas installé** non plus : les projets Python n'ont aujourd'hui que
+  l'analyse statique de `requirements.txt` (versions non fixées). Ne pas l'ajouter tel quel :
+  `pip-audit -r` installe les paquets pour résoudre les dépendances, ce qui exécuterait le code du
+  projet analysé (non fiable) dans le worker.
+- **Liens symboliques** : les analyseurs ignorent les liens symboliques et refusent tout fichier qui
+  sort du projet une fois les liens résolus (`ProjectFiles`) ; un dépôt ne peut donc pas faire lire
+  un fichier du serveur.
 - **TruffleHog** est installé dans l'image et le tag `Finding::TOOL_TRUFFLEHOG` existe déjà dans
   l'entité, mais aucun analyseur ne l'invoque encore — installé en prévision, pas branché.
 

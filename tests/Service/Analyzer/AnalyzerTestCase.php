@@ -70,7 +70,8 @@ abstract class AnalyzerTestCase extends TestCase
 
         foreach (new \FilesystemIterator($dir) as $item) {
             /** @var \SplFileInfo $item */
-            if ($item->isDir()) {
+            // Un lien vers un dossier se supprime sans le suivre : sinon on viderait le dossier cible
+            if ($item->isDir() && !$item->isLink()) {
                 $this->removeDirectory($item->getPathname());
             } else {
                 unlink($item->getPathname());
