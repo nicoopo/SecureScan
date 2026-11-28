@@ -27,6 +27,11 @@ security:
                 enable_csrf: true
                 default_target_path: app_dashboard
 
+            # 5 échecs par minute pour un même email + adresse IP (et 25 par IP), puis blocage temporaire
+            login_throttling:
+                max_attempts: 5
+                interval: '1 minute'
+
             logout:
                 path: app_logout
                 # where to redirect after logout
