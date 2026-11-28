@@ -28,7 +28,6 @@ class Finding
     public const TOOL_PIP_AUDIT      = 'pip_audit';
     public const TOOL_GOVULNCHECK    = 'govulncheck';
     public const TOOL_BUNDLER_AUDIT  = 'bundler_audit';
-    public const TOOL_TRUFFLEHOG     = 'trufflehog';
     public const TOOL_ESLINT         = 'eslint';
     public const TOOL_PHPSTAN        = 'phpstan';
     public const TOOL_SECURESCAN     = 'securescan';

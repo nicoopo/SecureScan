@@ -111,8 +111,6 @@ Tous les résultats sont mappés vers une catégorie OWASP Top 10:2025 (`Finding
 - **Liens symboliques** : les analyseurs ignorent les liens symboliques et refusent tout fichier qui
   sort du projet une fois les liens résolus (`ProjectFiles`) ; un dépôt ne peut donc pas faire lire
   un fichier du serveur.
-- **TruffleHog** est installé dans l'image et le tag `Finding::TOOL_TRUFFLEHOG` existe déjà dans
-  l'entité, mais aucun analyseur ne l'invoque encore — installé en prévision, pas branché.
 
 ## ⚙️ Configuration (clés API / tokens)
 
