@@ -198,6 +198,10 @@ class ProjectClonerTest extends TestCase
             'antislash Windows'    => ['src\\..\\..\\evil.php'],
             'chemin absolu'        => ['/tmp/evil.php'],
             'lecteur Windows'      => ['C:/evil.php'],
+            // Un .git/config piégé (core.fsmonitor) s'exécuterait au premier « git add » de SecureScan
+            'dépôt git fourni'     => ['.git/config'],
+            'dépôt git imbriqué'   => ['src/.git/config'],
+            'dépôt git, casse'     => ['.GIT/config'],
         ];
     }
 

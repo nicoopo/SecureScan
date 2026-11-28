@@ -24,7 +24,7 @@ jobs:
       DATABASE_URL: mysql://root:root@127.0.0.1:3306/app?serverVersion=8.0.32&charset=utf8mb4
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
@@ -38,7 +38,7 @@ jobs:
         run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
 
       - name: Cache composer dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ steps.composer-cache.outputs.dir }}
           key: ${{ runner.os }}-composer-${{ hashFiles('composer.lock') }}
@@ -47,6 +47,10 @@ jobs:
       - name: Install dependencies
         # --no-scripts : les auto-scripts Symfony (cache:clear, assets:install...) sont inutiles ici.
         run: composer install --prefer-dist --no-progress --no-interaction --no-scripts
+
+      # Dependabot ignore extra.symfony.require : refuse un lock qui mélange deux mineures de Symfony
+      - name: Symfony version consistency
+        run: php .github/check-symfony-version.php
 
       # Échoue si une dépendance PHP ou JS (importmap) a une faille connue
       - name: Security audit

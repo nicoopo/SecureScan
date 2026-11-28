@@ -109,7 +109,10 @@ class ProjectCloner{
 
             $name = $entry['name'];
             $isAbsolute = str_starts_with($name, '/') || str_starts_with($name, '\\') || preg_match('/^[A-Za-z]:/', $name);
-            if ($isAbsolute || in_array('..', preg_split('#[/\\\\]#', $name), true)) {
+            $segments = array_map('strtolower', preg_split('#[/\\\\]#', $name));
+            // .git : SecureScan lance git dans le dossier extrait (fix accepté) ; un .git/config fourni par
+            // l'archive (core.fsmonitor, filtres, hooks) ferait exécuter ses commandes sur le serveur.
+            if ($isAbsolute || in_array('..', $segments, true) || in_array('.git', $segments, true)) {
                 throw new \RuntimeException('Archive ZIP refusée : chemin interdit « ' . $name . ' ».');
             }
 
