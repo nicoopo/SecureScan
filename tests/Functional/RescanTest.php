@@ -84,6 +84,45 @@ final class RescanTest extends FunctionalTestCase
         self::assertCount(0, static::getContainer()->get('messenger.transport.async')->getSent());
     }
 
+    public function testRescanDeletesTheOldCloneWhenItHoldsNoFixBranch(): void
+    {
+        $owner = $this->createUser('a@test.local');
+        $scan = $this->scanWithCloneOnDisk($owner, fixBranch: null);
+        $oldClone = $scan->getProject()->getLocalPath();
+        $this->client->loginUser($owner);
+
+        $this->rescan($scan, $this->csrfToken($scan));
+
+        self::assertDirectoryDoesNotExist($oldClone);
+    }
+
+    public function testRescanKeepsAnOldCloneThatHoldsAFixBranch(): void
+    {
+        $owner = $this->createUser('a@test.local');
+        // Corrections acceptées sur ce clone, peut-être pas encore poussées : on ne les perd pas
+        $scan = $this->scanWithCloneOnDisk($owner, fixBranch: 'fix/securescan-1');
+        $oldClone = $scan->getProject()->getLocalPath();
+        $this->client->loginUser($owner);
+
+        $this->rescan($scan, $this->csrfToken($scan));
+
+        self::assertDirectoryExists($oldClone);
+        (new \Symfony\Component\Filesystem\Filesystem())->remove($oldClone);
+    }
+
+    /** Clone Git réel sur le disque, dans app.projects_dir (le cache en test). */
+    private function scanWithCloneOnDisk($owner, ?string $fixBranch): Scan
+    {
+        $clone = static::getContainer()->getParameter('app.projects_dir') . '/project_' . bin2hex(random_bytes(6));
+        mkdir($clone . '/src', 0777, true);
+        file_put_contents($clone . '/src/index.php', '<?php');
+        $scan = $this->doneScan($owner)->setFixBranch($fixBranch);
+        $scan->getProject()->setSource(Project::SOURCE_GIT)->setLocalPath($clone);
+        $this->em->flush();
+
+        return $scan;
+    }
+
     public function testAScanStuckForMoreThanAnHourDoesNotBlock(): void
     {
         $owner = $this->createUser('a@test.local');
