@@ -18,6 +18,12 @@ final class ScanController extends AbstractController
     #[Route('/scan/new', name: 'app_scan_new')]
     public function new(Request $request, EntityManagerInterface $em, MessageBusInterface $bus): Response
     {
+        if (!$this->getUser()->isVerified()) {
+            $this->addFlash('verify_email', 'Confirmez votre adresse email pour lancer un scan.');
+
+            return $this->redirectToRoute('app_dashboard');
+        }
+
         $project = new Project();
         $project->setOwner($this->getUser()); // avant isValid() : owner est NotNull
         $form = $this->createForm(ProjectType::class, $project);

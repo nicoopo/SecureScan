@@ -29,13 +29,14 @@ abstract class FunctionalTestCase extends WebTestCase
         $schemaTool->createSchema($metadata);
     }
 
-    protected function createUser(string $email): User
+    protected function createUser(string $email, bool $verified = true): User
     {
         $user = (new User())
             ->setEmail($email)
             ->setFullName('Test '.$email)
             ->setPassword('') // jamais vérifié : connexion via loginUser()
-            ->setRoles(['ROLE_USER']);
+            ->setRoles(['ROLE_USER'])
+            ->setIsVerified($verified);
         $this->em->persist($user);
         $this->em->flush();
 
