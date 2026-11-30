@@ -2,6 +2,7 @@
 namespace App\Service;
 
 use App\Entity\Project;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
 
@@ -13,7 +14,8 @@ class ProjectCloner{
 
     /** Plafonds contre les « zip bombs » (archive minuscule qui occupe des Go une fois extraite). */
     public function __construct(
-        string $workDir = '/var/www/html/var/projects',
+        #[Autowire('%app.projects_dir%')]
+        string $workDir,
         private readonly int $maxZipEntries = 20_000,
         private readonly int $maxZipUncompressedBytes = 500 * 1024 * 1024,
         private readonly ?GitTokenCipher $tokenCipher = null,
@@ -26,6 +28,36 @@ class ProjectCloner{
         // Lève une exception explicite (droits, disque plein) au lieu de laisser git échouer plus loin (#54)
         (new Filesystem())->mkdir($dest, 0755);
 
+        try {
+            $this->fill($project, $dest);
+        } catch (\Throwable $e) {
+            // Clone ou extraction raté : le dossier partiel ne sert à rien et resterait sur le disque (#60)
+            $this->remove($dest);
+
+            throw $e;
+        }
+
+        return $dest;
+    }
+
+    /**
+     * Supprime un clone ou un dossier extrait. Refuse tout chemin hors du dossier de travail :
+     * le chemin vient de la base (Project::localPath), on ne supprime donc jamais ailleurs.
+     * Les liens symboliques du projet sont supprimés sans être suivis (Filesystem::remove).
+     */
+    public function remove(?string $path): void
+    {
+        $root = realpath($this->workDir);
+        $real = $path ? realpath($path) : false;
+        if ($root === false || $real === false || !str_starts_with($real, rtrim($root, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR)) {
+            return;
+        }
+
+        (new Filesystem())->remove($real);
+    }
+
+    private function fill(Project $project, string $dest): void
+    {
         if ($project->getSource() === Project::SOURCE_GIT) {
             $url   = (string) $project->getRepositoryUrl();
             $owner = $project->getOwner();
@@ -64,8 +96,6 @@ class ProjectCloner{
                 $zip->close();
             }
         }
-
-        return $dest;
     }
 
     /**

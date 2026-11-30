@@ -22,7 +22,7 @@ class ProjectClonerTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->cloner = new ProjectCloner();
+        $this->cloner = new ProjectCloner(sys_get_temp_dir() . '/securescan_projects');
     }
 
     protected function tearDown(): void
@@ -203,6 +203,46 @@ class ProjectClonerTest extends TestCase
             'dépôt git imbriqué'   => ['src/.git/config'],
             'dépôt git, casse'     => ['.GIT/config'],
         ];
+    }
+
+    public function testFailedExtractionLeavesNoDirectoryBehind(): void
+    {
+        $base = sys_get_temp_dir() . '/securescan_zip_' . bin2hex(random_bytes(8));
+        mkdir($base . '/work', 0777, true);
+        $this->zipDirs[] = $base;
+        $zip = new \ZipArchive();
+        $zip->open($base . '/upload.zip', \ZipArchive::CREATE);
+        $zip->addFromString('../evil.php', 'pwned');
+        $zip->close();
+        $project = (new Project())->setSource(Project::SOURCE_ZIP)->setZipPath($base . '/upload.zip');
+
+        try {
+            (new ProjectCloner($base . '/work'))->clone($project);
+            $this->fail('L\'archive aurait dû être refusée.');
+        } catch (\RuntimeException) {
+        }
+
+        $this->assertSame([], glob($base . '/work/*'), 'dossier d\'extraction partiel laissé sur le disque');
+    }
+
+    public function testRemoveDeletesACloneButNeverAnythingOutsideTheWorkDir(): void
+    {
+        $base = sys_get_temp_dir() . '/securescan_rm_' . bin2hex(random_bytes(8));
+        $this->zipDirs[] = $base;
+        mkdir($base . '/work/project_1/src', 0777, true);
+        mkdir($base . '/outside', 0777, true);
+        file_put_contents($base . '/work/project_1/src/a.php', '<?php');
+        file_put_contents($base . '/outside/precieux.txt', 'à garder');
+        @symlink($base . '/outside', $base . '/work/project_1/lien');
+        $cloner = new ProjectCloner($base . '/work');
+
+        $cloner->remove($base . '/work/project_1');
+        $cloner->remove($base . '/outside');
+        $cloner->remove($base . '/work/../outside');
+        $cloner->remove(null);
+
+        $this->assertDirectoryDoesNotExist($base . '/work/project_1');
+        $this->assertFileExists($base . '/outside/precieux.txt', 'un lien du clone a été suivi, ou un chemin hors du dossier de travail supprimé');
     }
 
     public function testRefusesZipWithTooManyEntries(): void

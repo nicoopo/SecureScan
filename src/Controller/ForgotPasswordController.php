@@ -6,14 +6,12 @@ use App\Entity\User;
 use App\Form\ChangePasswordFormType;
 use App\Form\ResetPasswordRequestFormType;
 use App\Repository\UserRepository;
-use App\Security\EmailVerifier;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bridge\Twig\Mime\TemplatedEmail;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Mailer\MailerInterface;
-use Symfony\Component\Mime\Address;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -44,7 +42,6 @@ class ForgotPasswordController extends AbstractController
                 try {
                     $resetToken = $this->resetPasswordHelper->generateResetToken($user);
                     $mailer->send((new TemplatedEmail())
-                        ->from(new Address(EmailVerifier::FROM, 'SecureScan'))
                         ->to($user->getEmail())
                         ->subject('Réinitialisation de votre mot de passe')
                         ->htmlTemplate('reset_password/email.html.twig')

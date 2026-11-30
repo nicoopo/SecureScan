@@ -6,14 +6,12 @@ use App\Entity\User;
 use Symfony\Bridge\Twig\Mime\TemplatedEmail;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Mailer\MailerInterface;
-use Symfony\Component\Mime\Address;
 use SymfonyCasts\Bundle\VerifyEmail\VerifyEmailHelperInterface;
 
 /** Envoie et valide le lien signé de confirmation d'adresse email. */
 final class EmailVerifier
 {
     // shortcut: expéditeur en dur, à passer en variable d'environnement au premier déploiement réel
-    public const FROM = 'no-reply@securescan.fr';
 
     public function __construct(
         private readonly VerifyEmailHelperInterface $helper,
@@ -31,7 +29,6 @@ final class EmailVerifier
         );
 
         $this->mailer->send((new TemplatedEmail())
-            ->from(new Address(self::FROM, 'SecureScan'))
             ->to($user->getEmail())
             ->subject('Confirmez votre adresse email')
             ->htmlTemplate('registration/confirmation_email.html.twig')
