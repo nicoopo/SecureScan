@@ -1,3 +1,6 @@
 framework:
     mailer:
         dsn: '%env(MAILER_DSN)%'
+        # Expéditeur de tous les emails : en prod, l'adresse du compte SMTP (un SMTP refuse un expéditeur qui n'est pas le sien)
+        headers:
+            From: 'SecureScan <%env(MAILER_FROM)%>'

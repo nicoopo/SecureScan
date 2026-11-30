@@ -157,3 +157,7 @@ permissions: ## Corrige les permissions de var/
 
 test: ## Lance la suite de tests PHPUnit
 	$(EXEC) bin/phpunit
+
+.PHONY: prod-deploy
+prod-deploy: ## Build + relance de la prod (https://securescan.nicolascataluna.fr)
+	bash scripts/deploy-prod.sh

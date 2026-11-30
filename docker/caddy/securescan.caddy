@@ -1,0 +1,16 @@
+# Importé par /etc/frankenphp/Caddyfile (import sites/*.caddy). Installer :
+#   sudo install -m 644 docker/caddy/securescan.caddy /etc/frankenphp/sites/ && sudo systemctl reload frankenphp
+securescan.nicolascataluna.fr {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+		-X-Powered-By
+	}
+	request_body {
+		max_size 55MB # upload ZIP de 50 Mo
+	}
+	reverse_proxy 127.0.0.1:8085
+}
