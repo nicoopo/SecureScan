@@ -1,0 +1,58 @@
+# Prod : https://securescan.nicolascataluna.fr
+# Caddy (FrankenPHP, sur la machine) reçoit le HTTPS et transmet à 127.0.0.1:8085.
+# Secrets dans .env.local (jamais commité) : APP_SECRET, MYSQL_PASSWORD, MYSQL_ROOT_PASSWORD,
+# MAILER_DSN, MAILER_FROM, GIT_TOKEN_KEY, MISTRAL_API_KEY.
+name: securescan_prod # projet à part : `docker compose` en dev ne touche pas aux conteneurs de prod
+
+x-php: &php
+  build:
+    context: .
+    target: prod
+  image: securescan-prod
+  env_file: .env.local
+  environment: &env
+    APP_ENV: prod
+    APP_DEBUG: "0"
+    DEFAULT_URI: https://securescan.nicolascataluna.fr
+    TRUSTED_HOSTS: '^securescan\.nicolascataluna\.fr$'
+    SYMFONY_TRUSTED_PROXIES: private_ranges
+  volumes: !override # pas de montage des sources : le code est dans l'image
+    - uploads_prod:/var/www/html/var/uploads
+    - projects_prod:/var/www/html/var/projects
+  logging: &logging
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  app:
+    <<: *php
+    container_name: securescan_app_prod
+
+  worker:
+    <<: *php
+    container_name: securescan_worker_prod
+
+  nginx:
+    build:
+      context: .
+      target: web
+    image: securescan-web-prod
+    container_name: securescan_nginx_prod
+    volumes: !reset []
+    ports: !override
+      - "127.0.0.1:8085:80" # joignable seulement par Caddy
+    logging: *logging
+
+  database:
+    container_name: securescan_db_prod
+    environment:
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD manquant dans .env.local}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD manquant dans .env.local}
+    volumes: !override
+      - database_prod:/var/lib/mysql
+    logging: *logging
+
+volumes:
+  uploads_prod:
+  projects_prod:
+  database_prod:
